@@ -166,8 +166,18 @@ async function main(){
  for(const [actor,details] of [[observer,{subjectGameId:later,sequence:5}],[master,{subjectGameId:later,sequence:9}],[master,{subjectGameId:created,sequence:5}]])
   await assert.rejects(sql.begin(async tx=>{await tx`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${later},${freshCampaign},5,'Forjada')`;await tx`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${later},${freshCampaign},${actor},'create',${JSON.stringify(details)}::jsonb)`;}),/GAME_CREATE_AUDIT_INVALID/,'observer, wrong number or wrong game');
  assert.equal(await count(sql`select count(*)::int n from games where id=${later}`),0);
+ // An old game without a creation record, merely modified in this transaction (its xmin is now this one), is
+ // still not "created" here: its created_at is not this transaction's now().
+ const old=await fixture();assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${old.game}`),0);
+ const oldCampaign=(await sql`select campaign_id from games where id=${old.game}`)[0].campaign_id;
+ await assert.rejects(sql.begin(async tx=>{
+  await tx`update games set description='Tocada en esta transacción' where id=${old.game}`;
+  assert.equal((await tx`select xmin::text=(pg_current_xact_id()::xid)::text as same from games where id=${old.game}`)[0].same,true,'the update made its xmin this transaction');
+  await tx`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${old.game},${oldCampaign},${master},'create',${JSON.stringify({subjectGameId:old.game,sequence:0})}::jsonb)`;
+ }),/GAME_CREATE_AUDIT_INVALID/,'an old game modified in the same transaction is not a creation');
+ assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${old.game}`),0);
  await assert.rejects(sql`update game_lifecycle_changes set actor_id=${master} where game_id=${created}`,/immutable/);
- console.log('PASS #107: first game creation audited (actor, campaign, number); the database refuses forged, late, duplicate or observer records; audit immutable');
+ console.log('PASS #107: first game creation audited (actor, campaign, number); the database refuses forged, late, duplicate, observer records and old games modified in the same transaction; audit immutable');
  console.log('PASS: finish with future game; final=current numeric/ordinal; initial immutable; completed successor initial=final; reset/restart; deletion child-first with surviving immutable audit; protection without context/audit; full delete rollback.');
  console.log('PASS: success; required; numeric/ordinal exact copies; observer; concurrent start; retry; second start; active/paused conflict; immutable initial/preparation; independent current; rollback; DB activation guard.');
 }

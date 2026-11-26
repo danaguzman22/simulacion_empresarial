@@ -9,7 +9,8 @@ ALTER TABLE public.game_lifecycle_changes ADD CONSTRAINT game_lifecycle_changes_
   CHECK (operation IN ('finish','reset','delete','create_from_previous','create'));
 --> statement-breakpoint
 -- 'create' is accepted only when it is true: the actor is Master or Co-Master of the campaign (same rule as the
--- app, canCreateGame), the game belongs to that campaign and was inserted in this same transaction (its xmin),
+-- app, canCreateGame), the game belongs to that campaign and was inserted in this same transaction (its xmin, and
+-- its created_at is this transaction's now(): an old game merely modified in this transaction does not qualify),
 -- details name that game and its number, and the game has no creation record yet.
 CREATE OR REPLACE FUNCTION public.guard_game_lifecycle_change()
 RETURNS trigger
@@ -41,7 +42,7 @@ BEGIN
   IF NEW.operation='create' AND NOT EXISTS(
    SELECT 1 FROM public.games g JOIN public.campaign_members m ON m.campaign_id=g.campaign_id
    WHERE g.id=NEW.game_id AND g.campaign_id=NEW.campaign_id AND m.profile_id=NEW.actor_id AND m.role IN ('master','co_master')
-    AND g.xmin=pg_current_xact_id()::xid
+    AND g.xmin=pg_current_xact_id()::xid AND g.created_at=now()
     AND NEW.details->>'subjectGameId'=g.id::text AND NEW.details->>'sequence'=g.sequence::text
     AND NOT EXISTS(SELECT 1 FROM public.game_lifecycle_changes c WHERE c.game_id=g.id AND c.operation IN ('create','create_from_previous'))
   ) THEN RAISE EXCEPTION 'GAME_CREATE_AUDIT_INVALID'; END IF;
