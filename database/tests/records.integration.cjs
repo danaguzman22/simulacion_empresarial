@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 let queryCount=0;
 const db = drizzle(sql,{logger:{logQuery(){queryCount++;}}});
 let sessionActor=null;
@@ -77,7 +79,9 @@ async function main() {
  const {readRecordsSource}=module('records/repositories/records.repository'),{composeRecords,filterRecords,formatRecordNumber,recordDifference}=module('records/domain/record'),{getGameRecords}=module('records/application/get-game-records');
  const situations=module('situations/repositories/situation.repository'),rules=module('rules/repositories/rule.repository'),operational=module('kpis/repositories/game-kpi.repository');
  const history=async(game,actor=master)=>composeRecords(await readRecordsSource(game,actor));
- const a=await fixture(600,2);assert.equal((await history(a.game)).events.length,0);
+ const a=await fixture(600,2);
+ // #107 (0037): a new game's only record is its creation.
+ assert.deepEqual(Array.from((await history(a.game)).events,e=>e.title),['Partida creada']);
  assert.equal((await getGameRecords(a.game)).status,'unauthenticated');sessionActor=master;
  assert.equal((await getGameRecords('invalid')).status,'not-found');assert.equal((await getGameRecords(randomUUID())).status,'not-found');
  const outsider=randomUUID();await sql`insert into auth.users values(${outsider},'outsider@test.test','{}')`;
@@ -107,7 +111,7 @@ async function main() {
  await action(2,'finish');currentRecords=await history(a.game);assert.deepEqual(Array.from(currentRecords.events.filter(e=>e.kind==='rule'),e=>e.effects.find(e=>e.name==='Fondos').variation),['-5.000 ARS','-3.000 ARS']);assert(currentRecords.events.some(e=>e.id.startsWith('evaluation:')));
  await lifecycle.finishGame(master,{gameId:a.game,operationId:randomUUID()});const completed=await history(a.game);assert(completed.events.some(e=>e.title==='Partida finalizada'));
  for(const actor of [co,observer])assert.equal(JSON.stringify(await history(a.game,actor)),JSON.stringify(completed));
- const foreign=await history(separate.game,co);assert.equal(foreign.events.length,0);
+ const foreign=await history(separate.game,co);assert.deepEqual(Array.from(foreign.events,e=>e.title),['Partida creada']);
  // Records does not process an expired timer; the existing round flow does.
  const timer=await fixture(1);await startGame(timer.game);await roundAction(timer.game,'start');await sql`select pg_sleep(1.1)`;
  const timerBefore=await history(timer.game,observer);assert.equal(timerBefore.events.some(e=>e.title.startsWith('Cierre')),false);assert.equal((await sql`select status from rounds where game_id=${timer.game}`)[0].status,'active');
@@ -115,7 +119,7 @@ async function main() {
  // Reset retains starts and discarded rule edits, but deletes operational records.
  const reset=await fixture();const resetRule=randomUUID();await rules.mutateRule(master,{gameId:reset.game,ruleId:resetRule,operation:'create',definition:{name:'Regla a descartar',description:'',triggerType:'round_end',enabled:true,position:0,visibility:'display',displayMessage:'',effects:[{kpiId:reset.cash,amount:'-5000'}]}});await startGame(reset.game);await roundAction(reset.game,'start');
  await rules.mutateRule(master,{gameId:reset.game,ruleId:resetRule,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:reset.cash,amount:'-3000'}],reason:'Prueba descartada'});
- const resetOperation=randomUUID();await lifecycle.resetGame(master,{gameId:reset.game,operationId:resetOperation});const discarded=await history(reset.game);
+ const resetOperation=randomUUID();await lifecycle.resetGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:resetOperation});const discarded=await history(reset.game);
  assert.equal(discarded.periods.length,0);assert.equal(discarded.hasResets,true);assert.equal(discarded.events.filter(e=>e.discardedByResetId===resetOperation).length,2);assert.equal(discarded.events.some(e=>['round','rule','situation','manual'].includes(e.kind)),false);
  assert.equal(filterRecords(discarded,'all','current').some(e=>e.kind==='rule_change'),false);assert.equal(filterRecords(discarded,'all','discarded').length,2);
  await startGame(reset.game);const restarted=await history(reset.game);assert.equal(restarted.events.filter(e=>e.id.startsWith('start:')&&!e.discardedByResetId).length,1);assert.equal(restarted.events.find(e=>e.kind==='rule_change').periodId,null);

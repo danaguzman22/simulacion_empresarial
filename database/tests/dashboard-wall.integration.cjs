@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -108,7 +110,7 @@ async function main() {
  console.log('PASS wall: Master notice, visible situation and rule, Master change; Master-only items, card texts and actors never travel; same wall for every viewer');
 
  // A Reset discards the run: the wall starts empty again.
- await lifecycle.resetGame(master,{gameId:game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(game),gameId:game,operationId:randomUUID()});
  assert.deepEqual(JSON.parse(JSON.stringify((await dashboards.readDashboard(game,master)).wall)),[]);
  console.log('PASS wall after Reset: discarded notices never show');
 }

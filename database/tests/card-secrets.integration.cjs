@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -61,6 +63,8 @@ async function main() {
  assert.deepEqual(await sql`select to_jsonb(c)-'secret_reveal_limit'-'secret_reveal_seconds' as row from game_role_cards c where id=${oldCard}`,before31);
  // #106: 0035 after the 0031 upgrade check, which compares the whole old row.
  await migrate('0035_card_archetype.sql');
+ // #107: the app records a game's creation (0037), so it is applied before the first game of this suite.
+ await migrate('0037_game_create_audit.sql');
  assert.equal((await sql`select secret_reveal_limit from game_role_cards where id=${oldCard}`)[0].secret_reveal_limit,null);
  console.log('PASS upgrade 0030 -> 0031 preserves every existing card field and revision; no retrospective configuration');
  const module=name=>load(base+'/src/features/'+name+'.ts');
@@ -129,7 +133,7 @@ async function main() {
  await assert.rejects(sql`insert into card_secret_reveals(game_id,campaign_id,card_id,actor_id,operation_id,expires_at) values(${a.game},${a.campaign},${engineering.id},${s1},${randomUUID()},clock_timestamp()+interval '1 day')`);
  console.log('PASS real 10-second expiry; expired replay never returns text; two simultaneous students cannot consume the last use twice; DB also enforces quota');
  const settings=(await sql`select secret_reveal_limit,secret_reveal_seconds,revision from game_role_cards where id=${engineering.id}`)[0];
- await lifecycle.resetGame(master,{gameId:a.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
  assert.equal((await sql`select * from card_secret_reveals where card_id=${engineering.id} and discarded_at is not null`).length,2);
  assert.equal((await secrets.revealSecret(s1,a.game,randomUUID())).status,'closed');
  assert.deepEqual((await sql`select secret_reveal_limit,secret_reveal_seconds,revision from game_role_cards where id=${engineering.id}`)[0],settings);
@@ -147,7 +151,7 @@ async function main() {
  const next=(await cards.readCards({kind:'game',id:successor},master)).cards.find(c=>c.name==='Engineering');assert.equal(next.secretRevealLimit,2);assert.equal(next.secretRevealSeconds,10);assert.notEqual(next.id,engineering.id);
  assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await assign({game:successor},next,'one@test.test');await startGame(successor);assert.equal((await students.readAssignedCard(successor,s1)).reveal.used,0);assert.equal((await secrets.revealSecret(s1,successor,randomUUID())).status,'revealed');
- await lifecycle.deleteGame(master,{gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await roundAction(b.game,'start');await new Promise(resolve=>setTimeout(resolve,1200));assert.equal((await secrets.revealSecret(s3,b.game,randomUUID())).status,'closed','expired lazy round cannot authorize new secret access');
  for(const role of ['anon','authenticated'])assert.equal((await sql`select has_table_privilege(${role},'public.card_secret_reveals','SELECT,INSERT,UPDATE,DELETE') as allowed`)[0].allowed,false);
  assert.equal((await sql`select relrowsecurity from pg_class where oid='public.card_secret_reveals'::regclass`)[0].relrowsecurity,true);

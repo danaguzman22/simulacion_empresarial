@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -44,8 +46,9 @@ function load(file) {
 async function main() {
  await sql.unsafe('CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb);');
  const migrate=async file=>sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/'+file,'utf8').replace(/^\uFEFF/,'').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});
- // 0036 (D-48) is applied below, after creating data that only existed before it.
- for(const file of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))<36).sort())await migrate(file);
+ // 0036 (D-48) is applied below, after creating data that only existed before it. 0037 (#107) goes first: the app
+ // records a game's creation and it does not depend on 0036.
+ for(const file of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&(Number(f.slice(0,4))<36||Number(f.slice(0,4))===37)).sort())await migrate(file);
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
  await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID();
@@ -100,7 +103,7 @@ async function main() {
  // allowed this INSERT; then 0036 and every later migration are applied on top.
  const legacy=await fixture(),legacyCard=await makeCard(legacy,'Legacy');
  await sql`insert into game_card_assignments(game_id,campaign_id,card_id,profile_id,updated_by) values(${legacy.game},${legacy.campaign},${legacyCard},${master},${master})`;
- for(const file of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))>=36).sort())await migrate(file);
+ for(const file of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))>=36&&Number(f.slice(0,4))!==37).sort())await migrate(file);
  const engineering=await makeCard(a,'Engineering'),finance=await makeCard(a,'Finance'),other=await makeCard(b,'Other');
  // #71: departments without members are a non-blocking warning next to the start button.
  const setupRepo=module('games/repositories/game-setup.repository');const teamWarnings=async()=>{const r=await setupRepo.readGameSetup(a.game,master);return {warnings:[...r.warnings],missing:[...r.missing],equipos:r.complete.equipos};};
@@ -163,7 +166,7 @@ async function main() {
  assert.equal(await students.readAssignedCard(a.game,s3),null);
  console.log('PASS active shared reads, exact privacy projection, multiple games, late assignment, correction/removal and stale revision');
  const before=JSON.stringify(await sql`select * from game_card_assignments where game_id=${a.game} order by id`);
- await lifecycle.resetGame(master,{gameId:a.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
  assert.equal(JSON.stringify(await sql`select * from game_card_assignments where game_id=${a.game} order by id`),before);
  assert.equal(await students.readAssignedCard(a.game,s1),null);
  await startGame(a.game);await roundAction(a.game,'start');
@@ -201,7 +204,7 @@ async function main() {
  // The revoked member is picked by id order (random), so use whichever Engineering member is still active.
  const [keeper,keeperEmail]=[[s1,'one@test.test'],[s2,'two@test.test']].find(([id])=>id!==revoked);
  await add({game:successor},inherited[0].id,keeperEmail);
- await lifecycle.deleteGame(master,{gameId:successor,operationId:randomUUID()});
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});
  assert.equal((await sql`select * from game_card_assignments where game_id=${successor}`).length,0);
  assert.equal((await students.readAssignedCard(a.game,keeper)).card.id,engineering);
  console.log('PASS Reset retains assignments but hides preparation; evaluation/completed read-only; successor inherits active members into equivalent departments (D-34); Delete cascades');
