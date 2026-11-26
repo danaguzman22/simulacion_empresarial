@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { createSuccessorGame } from "./create-successor.repository";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { campaigns, campaignMembers, games, companies } from "@/db/schema";
+import { campaigns, campaignMembers, games, companies, gameLifecycleChanges } from "@/db/schema";
 import { canCreateGame } from "../domain/game-access";
 import { nextGameSequence, type GameType } from "../domain/game";
 
@@ -50,11 +50,12 @@ export async function createGame(input: CreateGameInput) {
       const game = await createSuccessorGame(tx, input.profileId, last, { name: input.name.trim(), description: input.description?.trim() || null, type: input.type, operationId: randomUUID() });
       return { status: "created", game } as const;
     }
+    const sequence = nextGameSequence(null);
     const [game] = await tx
       .insert(games)
       .values({
         campaignId: campaign.id,
-        sequence: nextGameSequence(null),
+        sequence,
         name: input.name.trim(),
         description: input.description?.trim() || null,
         type: input.type,
@@ -65,6 +66,8 @@ export async function createGame(input: CreateGameInput) {
       throw new Error("No se pudo obtener la partida creada.");
     }
 
+    // #107 (0037): the first game's creation is audited like its deletion (later games: 'create_from_previous').
+    await tx.insert(gameLifecycleChanges).values({ operationId: randomUUID(), gameId: game.id, campaignId: campaign.id, actorId: input.profileId, operation: "create", details: { subjectGameId: game.id, sequence } });
     await copyCampaignCards(tx, campaign.id, game.id, input.profileId);
     return { status: "created", game } as const;
   }, { isolationLevel: "read committed" });

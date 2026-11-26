@@ -13,6 +13,7 @@ import { defaultGameTab, gameTabsFor, isPreparationStatus } from "@/features/gam
 export const dynamic = "force-dynamic";
 
 // Shared by every tab: game header with the running period (clock, pause/resume) and lifecycle actions, then the tab bar (and "Iniciar partida" while preparing).
+// At the end of every tab, the folded danger zone (#107: reset a game in progress, delete).
 export default async function GameLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
   const result = await getGameDetail(id);
@@ -28,5 +29,5 @@ export default async function GameLayout({ children, params }: { children: React
       reglas: setup.complete.reglas ? undefined : setup.requirements.rules || setup.counts.enabledRules > 0 ? "Falta" : "Opcional",
     } : undefined} />
     {preparing && <GameStartButton gameId={game.id} />}
-  </div>}>{children}</GameDetail></>;
+  </div>}>{children}<GameLifecycle gameId={game.id} gameName={game.name} part="danger" /></GameDetail></>;
 }

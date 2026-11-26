@@ -3,19 +3,30 @@ import { GameFinishForm } from "./GameFinishForm";
 import { GameResetForm } from "./GameResetForm";
 import { RestartCompletedGameForm } from "./RestartCompletedGameForm";
 import { GameDeleteForm } from "./GameDeleteForm";
-// "actions" goes in the game header (finish, reset, delete, restart); "snapshots" shows the frozen states
-// inside the tabs. Starting a game lives in GameStartButton, next to the tab bar.
-export async function GameLifecycle({ gameId, part }: { gameId: string; part: "actions" | "snapshots" }) {
+import { DangerZone } from "@/components/shared/DangerZone";
+// "actions" goes in the game header (finish, restart a completed game); "danger" is the folded danger zone at the
+// end of every tab (#107: reset a game in progress, delete); "snapshots" shows the frozen states inside the tabs.
+// Starting a game lives in GameStartButton, next to the tab bar.
+export async function GameLifecycle({ gameId, gameName = "", part }: { gameId: string; gameName?: string; part: "actions" | "danger" | "snapshots" }) {
   const data = await getGameLifecycle(gameId);
   if (!data) return null;
+  if (part === "danger") {
+    // Same conditions as before #107: only the Master, only the last game, never a completed one.
+    if (!data.canManageLifecycle || !data.isLast || data.status === "completed") return null;
+    const canReset = data.hasResetSnapshots && ["draft", "ready", "active", "paused", "evaluation"].includes(data.status);
+    return <DangerZone>
+      {canReset && <GameResetForm gameId={gameId} gameName={gameName} />}
+      <GameDeleteForm gameId={gameId} gameName={gameName} />
+    </DangerZone>;
+  }
   if (part === "actions") {
-    const actions = data.canFinish || (data.canManageLifecycle && data.isLast);
+    const actions = data.canFinish || (data.canManageLifecycle && data.isLast && data.status === "completed");
     if (!actions && data.status !== "active" && data.status !== "evaluation") return null;
     return <section className="mt-6 border-t border-white/10 pt-6" aria-label="Estado de la partida">
       {data.status === "active" && <h2 className="text-2xl font-black text-emerald-300">Partida activa</h2>}
       {data.status === "evaluation" && <h2 className="text-2xl font-black text-amber-300">Pendiente de evaluación</h2>}
       {data.canFinish && <GameFinishForm gameId={gameId} />}
-      {data.canManageLifecycle && data.isLast && (data.status === "completed" ? <RestartCompletedGameForm gameId={gameId} /> : <>{data.hasResetSnapshots && ["draft", "ready", "active", "paused", "evaluation"].includes(data.status) && <GameResetForm gameId={gameId} />}<GameDeleteForm gameId={gameId} /></>)}
+      {data.canManageLifecycle && data.isLast && data.status === "completed" && <RestartCompletedGameForm gameId={gameId} />}
     </section>;
   }
   if (!data.snapshots.length) return null;
