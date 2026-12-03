@@ -16,7 +16,8 @@
     "local:dev": "node scripts/supabase-local.mjs dev",
     "local:admin": "node scripts/supabase-local.mjs admin",
     "local:nexus-admin": "node scripts/supabase-local.mjs nexus-admin",
-    "local:stop": "node scripts/supabase-local.mjs stop"
+    "local:stop": "node scripts/supabase-local.mjs stop",
+    "pilot:accounts": "node scripts/pilot-accounts.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
