@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 function load(file) {
@@ -126,10 +128,10 @@ async function main() {
  // Reset keeps definitions, removes evaluations and detaches discarded rounds; audit survives.
  const reset=await fixture();await create(reset.game);await startGame(reset.game);await roundAction(reset.game,'start');const runtime=(await create(reset.game)).id;await roundAction(reset.game,'finish');
  for(const goal of (await read(reset.game)).goals)await change(reset.game,goal.id,'evaluate',{fulfilled:true});
- await lifecycle.resetGame(master,{gameId:reset.game,operationId:randomUUID()});const afterReset=await read(reset.game);assert(afterReset.goals.every(g=>g.fulfilled===null));assert.equal(afterReset.goals.find(g=>g.id===runtime).createdDuringRoundId,null);assert.equal(afterReset.goals.find(g=>g.id===runtime).createdRoundSequence,1);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:randomUUID()});const afterReset=await read(reset.game);assert(afterReset.goals.every(g=>g.fulfilled===null));assert.equal(afterReset.goals.find(g=>g.id===runtime).createdDuringRoundId,null);assert.equal(afterReset.goals.find(g=>g.id===runtime).createdRoundSequence,1);
  await assert.rejects(change(reset.game,runtime,'delete'));
  const editableGoal=afterReset.goals.find(g=>g.createdRoundSequence===null);await change(reset.game,editableGoal.id,'update',{definition:{...generic,title:'Ready edit'}});await change(reset.game,editableGoal.id,'delete');
- const auditBefore=(await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n;await lifecycle.deleteGame(master,{gameId:reset.game,operationId:randomUUID()});assert.equal((await sql`SELECT count(*)::int n FROM game_goals WHERE game_id=${reset.game}`)[0].n,0);assert((await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n>auditBefore);
+ const auditBefore=(await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n;await lifecycle.deleteGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:randomUUID()});assert.equal((await sql`SELECT count(*)::int n FROM game_goals WHERE game_id=${reset.game}`)[0].n,0);assert((await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n>auditBefore);
  await assert.rejects(sql`DELETE FROM game_goal_changes`);
  await startGame(other.game);await roundAction(other.game,'start');await roundAction(other.game,'finish');await lifecycle.finishGame(master,{gameId:other.game,operationId:randomUUID()});assert.equal((await read(other.game)).result.category,null);
  for(const role of ['anon','authenticated'])for(const table of ['game_goals','game_goal_changes','game_results'])for(const privilege of ['SELECT','INSERT','UPDATE','DELETE'])assert.equal((await sql`SELECT has_table_privilege(${role},${table},${privilege}) allowed`)[0].allowed,false);

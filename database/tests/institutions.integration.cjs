@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -79,7 +81,7 @@ async function main() {
  await periods.savePeriodConfiguration(master,{gameId:game,operationId:randomUUID(),expectedRevision:0,count:1,label:'Round',durationSeconds:60});
  async function begin(){const d=await prep.readPreparation(game,master);return start.startGame(master,{gameId:game,operationId:randomUUID(),expectedRevision:d.revision,catalogToken:d.catalogToken,expectedPeriodRevision:1});}
  await begin();assert.equal((await students.readAssignedCard(game,student)).card.privateInformation,'PRIVATE');
- await lifecycle.resetGame(master,{gameId:game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(game),gameId:game,operationId:randomUUID()});
  assert.equal((await sql`select institution_id from companies where id=${company}`)[0].institution_id,null);
  assert.equal((await sql`select * from game_card_assignments where game_id=${game}`).length,1);
  assert.equal(await students.readAssignedCard(game,student),null);
@@ -156,7 +158,7 @@ async function main() {
  await assert.rejects(prep.readPreparation(game,co));assert.equal(await teacher.isTeacherAccount(co),false);
  await assert.rejects(repo.changeInstitutionMember(master,i,studentMember.id,studentMember.revision,'teacher'),/Recarg/);
  console.log('PASS explicit linking, no unlink/reparent, approved assignments only, cross-institution denial, dual experiences, immediate revocation and stale revision');
- await lifecycle.resetGame(master,{gameId:game,operationId:randomUUID()});assert.equal((await sql`select * from game_card_assignments where game_id=${game}`).length,2,'student and late (D-48: the Master is not a member)');
+ await lifecycle.resetGame(master,{confirmName:await nameOf(game),gameId:game,operationId:randomUUID()});assert.equal((await sql`select * from game_card_assignments where game_id=${game}`).length,2,'student and late (D-48: the Master is not a member)');
  await begin();let r=(await rounds.readRounds(game,master)).rounds[0];await rounds.mutateRound(master,{gameId:game,roundId:r.id,operation:'start',operationId:randomUUID(),expectedRevision:r.revision});r=(await rounds.readRounds(game,master)).rounds[0];await rounds.mutateRound(master,{gameId:game,roundId:r.id,operation:'finish',operationId:randomUUID(),expectedRevision:r.revision});await lifecycle.finishGame(master,{gameId:game,operationId:randomUUID()});
  assert((await students.readAssignedCard(game,late)).game.status==='completed');
  const successor=(await module('games/repositories/game.repository').createGame({campaignId:campaign,profileId:master,name:'Successor',type:'custom'})).game.id;

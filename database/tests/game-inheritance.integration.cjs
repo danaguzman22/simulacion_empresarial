@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 function load(file) {
@@ -150,7 +152,7 @@ async function main() {
   assert.equal((await values(second,'initial')).length,4);
   const beforeReset = await values(second,'initial');
   const beforeSelection = await sql`SELECT kpi_definition_id,origin,required FROM game_kpis WHERE game_id=${second} ORDER BY kpi_definition_id`;
-  await lifecycle.resetGame(master,{gameId:second,operationId:randomUUID()});
+  await lifecycle.resetGame(master,{confirmName:await nameOf(second),gameId:second,operationId:randomUUID()});
   assert.equal((await values(second,'current')).length,0);
   assert.equal((await values(second,'initial')).length,0);
   assert.deepEqual(await values(second,'preparation'),beforeReset);

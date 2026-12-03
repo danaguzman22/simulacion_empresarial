@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 let legacyCode = true;
@@ -167,10 +169,10 @@ async function main() {
  await assert.rejects(publish(b.game,[{kpiId:b.cash,amount:'2'},{kpiId:cost,amount:'777'}]));
  assert.equal(JSON.stringify({data:await readSituations(b.game),state:await state(b.game),cash:await value(b.game,b.cash),cost:await value(b.game,cost)}),snapshot);
  await sql.unsafe('DROP TRIGGER zz_fail_situation_effect ON game_kpi_changes; DROP FUNCTION fail_situation_effect();');
- await lifecycle.resetGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await readSituations(b.game)).situations.length,0);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await readSituations(b.game)).situations.length,0);
  assert.equal((await sql`select count(*)::int n from game_kpi_changes where game_id=${b.game}`)[0].n,0);
  await startGame(b.game);assert.equal(await value(b.game,b.cash),'28135');assert.equal((await readSituations(b.game)).situations.length,0);
- await roundAction(b.game,'start');await publish(b.game);await lifecycle.deleteGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n,0);
+ await roundAction(b.game,'start');await publish(b.game);await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n,0);
  const grants=await sql`select relrowsecurity from pg_class where oid='public.game_situations'::regclass`;assert(grants[0].relrowsecurity);
  for(const role of ['anon','authenticated']){const [p]=await sql`select has_table_privilege(${role},'public.game_situations','SELECT,INSERT,UPDATE,DELETE') allowed`;assert.equal(p.allowed,false);}
  console.log('PASS: informative/multiple effects; exact numeric math; roles; states; idempotence; stale revision/concurrency; atomic rollback; immutable initial/history; final once; reset/delete; successor; RLS.');

@@ -16,6 +16,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -81,7 +83,7 @@ async function main() {
  await migrate('0030_institutions.sql');
  await migrate('0031_card_secret_reveals.sql');
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
- await migrate('0032_rule_effect_messages.sql');await migrate('0033_section_requirements.sql');await migrate('0035_card_archetype.sql');await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
+ await migrate('0032_rule_effect_messages.sql');await migrate('0033_section_requirements.sql');await migrate('0035_card_archetype.sql');await migrate('0037_game_create_audit.sql');/* #107: the app records a game's creation */await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID();
  for(const id of [master,co,observer])await sql`INSERT INTO auth.users VALUES(${id},'goals@test.test','{}')`;
  const institution=await require('./institution-fixture.cjs')(sql,[master,co,observer],master);
@@ -174,7 +176,7 @@ async function main() {
  await sql`update games set status='paused' where id=${a.game}`;
  assert.equal((await cards.readCards(gameScope(a.game),master)).canEdit,false);
  await assert.rejects(cards.saveCard(gameScope(a.game),master,{id:cardId,revision:2,fields}));
- await lifecycle.resetGame(master,{gameId:a.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
  assert.equal(JSON.stringify((await cards.readCards(gameScope(a.game),master)).cards),baseline,'Reset retains exact pre-Start definitions');
  assert.equal((await cards.readCards(gameScope(a.game),master)).canEdit,true);
  await startGame(a.game);await roundAction(a.game,'start');await roundAction(a.game,'finish');
@@ -189,7 +191,7 @@ async function main() {
  await cards.saveCard(gameScope(successor),master,{id:next.cards[0].id,revision:0,fields:{...fields,secretObjective:'NUEVO SECRETO'}});
  assert.equal(JSON.stringify((await cards.readCards(gameScope(a.game),master)).cards),baseline,'historical game unchanged');
  // Delete integration removes owned copies and retains the campaign base.
- await lifecycle.deleteGame(master,{gameId:successor,operationId:randomUUID()});assert.equal((await sql`select id from game_role_cards where game_id=${successor}`).length,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});assert.equal((await sql`select id from game_role_cards where game_id=${successor}`).length,0);
  assert.equal((await cards.readCards(campaignScope(a.campaign),master)).cards.length,1);
  // First game receives copies atomically when campaign bases already exist.
  const c=randomUUID();await sql`insert into campaigns(id,company_id,name,created_by) values(${c},${company},'Nueva',${master})`;
@@ -201,7 +203,7 @@ async function main() {
  await assert.rejects(sql`insert into game_role_cards(game_id,campaign_id,source_card_id,name,created_by,updated_by) values(${newGame},${c},${baseId},'Cruce',${master},${master})`,/foreign key/);
  assert(foreignBase);
  // No fichas remain optional across Start/Reset; historical copies do not require backfill.
- const empty=await fixture();await startGame(empty.game);await lifecycle.resetGame(master,{gameId:empty.game,operationId:randomUUID()});assert.equal((await cards.readCards(gameScope(empty.game),master)).cards.length,0);
+ const empty=await fixture();await startGame(empty.game);await lifecycle.resetGame(master,{confirmName:await nameOf(empty.game),gameId:empty.game,operationId:randomUUID()});assert.equal((await cards.readCards(gameScope(empty.game),master)).cards.length,0);
  for(const role of ['anon','authenticated'])for(const table of ['campaign_role_cards','game_role_cards']) {
   const [priv]=await sql`select has_table_privilege(${role},${'public.'+table},'SELECT,INSERT,UPDATE,DELETE') as allowed`;assert.equal(priv.allowed,false);
  }
@@ -243,7 +245,7 @@ async function main() {
  const beforeStart=JSON.stringify((await cards.readCards(gameScope(x.game),master)).cards);
  await startGame(x.game);await assert.rejects(sql`update game_role_cards set ana=99,revision=revision+1 where id=${xc.id}`,/ROLE_CARD_FROZEN/);
  await assert.rejects(cards.createResponsibility(gameScope(x.game),master,'Blocked active'));
- await lifecycle.resetGame(master,{gameId:x.game,operationId:randomUUID()});assert.equal(JSON.stringify((await cards.readCards(gameScope(x.game),master)).cards),beforeStart);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(x.game),gameId:x.game,operationId:randomUUID()});assert.equal(JSON.stringify((await cards.readCards(gameScope(x.game),master)).cards),beforeStart);
  await startGame(x.game);await roundAction(x.game,'start');await roundAction(x.game,'finish');await lifecycle.finishGame(master,{gameId:x.game,operationId:randomUUID()});
  const successorX=(await games.createGame({campaignId:x.campaign,profileId:master,name:'Next with modifiers',type:'custom'})).game.id;
  const nextX=(await cards.readCards(gameScope(successorX),master)).cards[0];assert.notEqual(nextX.id,xc.id);assert.equal(nextX.ana,-2);assert.deepEqual(Array.from(nextX.selectedResponsibilities),[custom]);
@@ -298,7 +300,7 @@ async function main() {
  await startGame(v.game);
  await assert.rejects(cards.saveCard(gameScope(v.game),master,{id:vc.id,revision:1,fields,structure:configured}));
  await assert.rejects(sql`update game_role_cards set restrictions='[]',revision=revision+1 where id=${vc.id}`,/ROLE_CARD_FROZEN/);
- await lifecycle.resetGame(master,{gameId:v.game,operationId:randomUUID()});assert.equal(JSON.stringify((await cards.readCards(gameScope(v.game),master)).cards),beforeV);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(v.game),gameId:v.game,operationId:randomUUID()});assert.equal(JSON.stringify((await cards.readCards(gameScope(v.game),master)).cards),beforeV);
  await startGame(v.game);await roundAction(v.game,'start');await roundAction(v.game,'finish');await lifecycle.finishGame(master,{gameId:v.game,operationId:randomUUID()});
  const nextV=(await games.createGame({campaignId:v.campaign,profileId:master,name:'V2 successor',type:'custom'})).game.id;
  const nv=(await cards.readCards(gameScope(nextV),master)).cards[0];assert.notEqual(nv.id,vc.id);assert.equal(nv.abilities.length,2);assert.equal(nv.configuredModifiers[0].value,1);assert.equal(nv.restrictions.length,2);
@@ -342,13 +344,13 @@ async function main() {
  await assert.rejects(cards.saveCard(gameScope(z.game),master,{id:zc.id,revision:zc.revision+1,fields:{...fields,...castorPreset.fields},archetype:'toro'}));
  assert.deepEqual(byName((await zg()).cards),expectedGame);
  // Reset keeps the pre-Start archetypes.
- await lifecycle.resetGame(master,{gameId:z.game,operationId:randomUUID()});assert.deepEqual(byName((await zg()).cards),expectedGame,'Reset keeps the archetype');
+ await lifecycle.resetGame(master,{confirmName:await nameOf(z.game),gameId:z.game,operationId:randomUUID()});assert.deepEqual(byName((await zg()).cards),expectedGame,'Reset keeps the archetype');
  // Successor (next game) and restart of a completed game copy it from the previous game.
  await startGame(z.game);await roundAction(z.game,'start');await roundAction(z.game,'finish');await lifecycle.finishGame(master,{gameId:z.game,operationId:randomUUID()});
  const zNext=(await games.createGame({campaignId:z.campaign,profileId:master,name:'Arquetipo siguiente',type:'custom'})).game.id;
  assert.deepEqual(byName((await cards.readCards(gameScope(zNext),master)).cards),expectedGame,'successor copies the archetype');
  assert.deepEqual((await sql`select name,archetype from game_role_cards where game_id=${zNext} order by name`).map(r=>r.archetype),[null,'buho',null,null],'copies keep null (deduced on read), never backfilled');
- await lifecycle.deleteGame(master,{gameId:zNext,operationId:randomUUID()});
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(zNext),gameId:zNext,operationId:randomUUID()});
  const restarted=(await lifecycle.restartCompletedGame(master,{gameId:z.game,operationId:randomUUID()}));
  const restartedId=restarted.gameId??restarted.game?.id??restarted.id;
  assert.deepEqual(byName((await cards.readCards(gameScope(restartedId),master)).cards),expectedGame,'restarting a completed game copies the archetype');

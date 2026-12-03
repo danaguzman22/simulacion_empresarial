@@ -151,12 +151,12 @@ export function composeRecords(data: RecordsSource): RecordsData {
   for (const row of data.starts) events.push({ ...base(`start:${row.id}`, "game", row.createdAt, "Inicio registrado en preparación"), title: "Partida iniciada", actor: actor(row.actorId),
     description: "Se confirmó el inicio de la simulación.", discardedByResetId: resetByInitial.get(string(object(row.details).initialStateSetId) ?? "") ?? null,
   });
-  const lifecycleTitles: Record<string, string> = { finish: "Partida finalizada", reset: "Preparación restaurada (Reset)", create_from_previous: "Preparación heredada de la partida anterior" };
+  const lifecycleTitles: Record<string, string> = { create: "Partida creada", finish: "Partida finalizada", reset: "Preparación restaurada (Reset)", create_from_previous: "Preparación heredada de la partida anterior" };
   for (const row of data.lifecycle) {
     if (!lifecycleTitles[row.operation]) continue;
-    tiePriorities.set(`game:${row.id}`, row.operation === "create_from_previous" ? -10 : 90);
+    tiePriorities.set(`game:${row.id}`, row.operation === "create" ? -20 : row.operation === "create_from_previous" ? -10 : 90);
     events.push({ ...base(`game:${row.id}`, "game", row.createdAt, "Ciclo de vida de partida"), title: lifecycleTitles[row.operation], actor: actor(row.actorId),
-      description: row.operation === "reset" ? "Se descartó la ejecución y se restauró la preparación. Su detalle operativo ya no está disponible." : row.operation === "finish" ? "Se confirmó la finalización y se congeló el estado final." : "Se registró la preparación de esta partida a partir de la anterior.",
+      description: row.operation === "reset" ? "Se descartó la ejecución y se restauró la preparación. Su detalle operativo ya no está disponible." : row.operation === "finish" ? "Se confirmó la finalización y se congeló el estado final." : row.operation === "create" ? "Se creó la partida." : "Se registró la preparación de esta partida a partir de la anterior.",
     });
   }
   // No separate evaluation-transition audit exists. Only show this milestone when
