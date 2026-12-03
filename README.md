@@ -109,6 +109,22 @@ Reglas del proyecto:
 3. **No edites una migración ya aplicada.** Drizzle registra en `drizzle.__drizzle_migrations` el SHA-256 del archivo y no la vuelve a ejecutar. Cualquier corrección va en una migración nueva.
 4. Los `.sql` se guardan con fin de línea LF (`.gitattributes`). Cambiar los fines de línea cambia el hash del archivo.
 
+### Migraciones viejas con CRLF en la carpeta de Dana (no se normalizan)
+
+En el repo todas las migraciones están con LF. Pero en la carpeta de trabajo de Dana (`C:\dev\simulacion_empresarial`) hay 18 migraciones viejas que quedaron con CRLF o con fin de línea mezclado, porque se descargaron antes de la regla de `.gitattributes`. Git no las reescribe solo:
+
+`0001`, `0002`, `0004`, `0010`, `0011`, `0013`, `0014`, `0015`, `0016`, `0017`, `0018`, `0019`, `0020`, `0022`, `0023`, `0024`, `0026` y `0028`.
+
+**Por qué no se normalizan:** los hashes registrados en `drizzle.__drizzle_migrations` salieron de esos archivos tal como están en esa carpeta (revisado el 26/11/2026: las 37 de la base local y 35 de las 37 de la nube coinciden con el archivo en disco; las dos de la nube que no, 0011 y 0029, ya tenían diferencias conocidas). Si se pasan a LF, sus hashes dejan de coincidir con lo registrado. Por eso quedan como están (decisión de Dana, 26/11/2026).
+
+**Por qué no rompe nada:** `drizzle-kit migrate` no vuelve a revisar los hashes de migraciones ya aplicadas. Solo compara la fecha (`when` del journal) de la última aplicada y ejecuta las que vienen después. Una copia nueva del repo (otra PC, CI, Vercel) va a tener esos archivos con LF y otros hashes, y eso no afecta la aplicación de migraciones nuevas.
+
+Consecuencias prácticas:
+
+- No corras `git add --renormalize` ni reescribas esos archivos.
+- Para comparar una función en la base con el texto de su migración, usá el texto tal como lo tiene ese archivo: puede tener CRLF. Por ejemplo, `guard_game_lifecycle_change` de la 0018 da md5 `732b4755…` con CRLF y `13bee20f…` con LF; las dos son la misma versión.
+- Las migraciones nuevas se escriben con LF.
+
 ## Pruebas
 
 En cada Pull Request hacia `develop` o `main`, GitHub Actions (`.github/workflows/ci.yml`) corre lint, `db:check`, build, las pruebas unitarias y todas las de integración contra un PostgreSQL 17 descartable. No usa secretos ni toca Supabase. El resultado aparece en la pestaña **Checks** del PR. Para correrlas en tu máquina:
