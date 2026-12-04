@@ -61,6 +61,7 @@ Fuente de verdad de las decisiones del proyecto. Las issues de GitHub citan esto
 | M-1 | Matrícula en dos pasos: materia con código fijo, campaña con QR que vence (ver "Ingreso, registro y matrícula"). | Pendiente |
 | M-2 | Un miembro de la institución puede buscar las materias de SUS instituciones (nunca de otras) en un catálogo con buscador. Cada materia define cómo se entra: con código (por defecto), abierta (sin código, para cualquier miembro) o con solicitud que aprueba el docente. | Pendiente |
 | M-3 | El uso de una habilidad genera un aviso en el muro del dashboard. El Master elige, por habilidad, si se anuncia públicamente (por defecto sí). Formato: "<emoji> <Departamento> usó <Habilidad> · <Período>" y debajo una descripción corta del efecto. El aviso público nunca muestra los usos restantes ni el límite de uso: eso lo ve solo el departamento en su propia ficha. Las revelaciones del objetivo secreto nunca se publican. Todos los avisos quedan también en Registros. Actualizada el 19/11/2026. | Pendiente |
+| M-4 | Idea para después del piloto, sin programar (#13): "Invitación precargada a la campaña". El Master carga la lista de correos de sus alumnos y genera un código (o QR) de campaña con vencimiento. El alumno entra con el código y, si su correo está en la lista, completa sus datos (nombre, carrera, etc.) y elige su contraseña; queda como miembro de la institución y dentro de la campaña, listo para que el Master lo asigne a un departamento. Sin cuenta no hay acceso (D-21): la lista precargada es lo que reemplaza la aprobación del admin, y si se adopta hay que ajustar D-21. Depende de la #104 (SMTP propio, para verificar el correo) o de un endpoint seguro de creación de cuentas. Riesgos en la #13. Agregada el 03/12/2026. | Pendiente |
 
 ## Estructura de las organizaciones
 
@@ -136,7 +137,7 @@ Referencia: OWASP Top 10 y ASVS. En orden de prioridad:
 | Métodos de ingreso configurables | D-03, D-28, D-45; Ingreso, punto 1 |
 | Datos de registro configurables | D-45; Ingreso, punto 2; Seguridad, punto 11 |
 | Matrícula en la materia con código fijo | M-1 |
-| QR de campaña con vencimiento | M-1, D-21, D-24 |
+| QR de campaña con vencimiento | M-1, M-4, D-21, D-24 |
 | Catálogo y buscador de materias para matricularse | M-1, M-2 |
 | Elegir alumnos de la lista de matriculados | M-1, D-22 |
 | Distribución de alumnos por partida | D-22, D-23 |
