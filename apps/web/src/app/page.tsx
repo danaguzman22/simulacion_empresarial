@@ -38,7 +38,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
   const choosing = !session && showDoors((await searchParams).ingresar);
   const enter = "/?ingresar=1#ingresar";
   const button = `inline-flex items-center justify-center gap-2 rounded-xl font-black ${dark.primary} ${dark.focus}`;
-  const outline = `inline-flex items-center justify-center rounded-xl border-2 border-[#2F3D4C] font-bold text-[#E6EDF3] hover:bg-[#263344] ${dark.focus}`;
+  const outline = `items-center justify-center rounded-xl border-2 border-[#2F3D4C] font-bold text-[#E6EDF3] hover:bg-[#263344] ${dark.focus}`;
+  // On the phone the header keeps only "Ingresar"; the invitation line is under the big button.
+  const headerOutline = `${outline} hidden min-h-11 px-4 text-sm sm:inline-flex`;
 
   return <div className={`min-h-screen font-sans ${dark.page}`}>
     <header className="border-b border-[#2F3D4C]">
@@ -46,8 +48,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>
         {!session && <nav aria-label="Acceso" className="flex items-center gap-2">
           {signup.kind === "register"
-            ? <Link href={signup.href} className={`${outline} hidden min-h-11 px-4 text-sm sm:inline-flex`}>{signup.label}</Link>
-            : <a href="#invitacion" title={signup.note} className={`${outline} hidden min-h-11 px-4 text-sm sm:inline-flex`}>{signup.label}</a>}
+            ? <Link href={signup.href} className={headerOutline}>{signup.label}</Link>
+            : <a href="#invitacion" title={signup.note} className={headerOutline}>{signup.label}</a>}
           <Link href={enter} className={`${button} min-h-11 px-5 text-sm`}>Ingresar</Link>
         </nav>}
       </div>
@@ -74,7 +76,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
                   <p className="mt-1 text-xl font-extrabold">{session.name} <span className={`text-base font-semibold ${dark.muted}`}>({label})</span></p>
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <Link href={continueHref(panel)} className={`${button} min-h-12`}>Continuar</Link>
-                    <form action={signOut}><button className={`${outline} min-h-12 w-full`}>Cerrar sesión</button></form>
+                    <form action={signOut}><button className={`${outline} inline-flex min-h-12 w-full`}>Cerrar sesión</button></form>
                   </div>
                   {panel && <Link href="/alumno" className="mt-4 inline-block text-sm font-semibold text-[#7DD3FC] hover:underline">Entrar como participante</Link>}
                   {session.nexusAdmin && <Link href="/nexus" className="mt-2 block text-sm font-semibold text-[#7DD3FC] hover:underline">Administración de NEXUS</Link>}
