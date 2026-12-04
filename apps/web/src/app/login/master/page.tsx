@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { backButtonClass } from "@/components/shared/Breadcrumbs";
+import { signupEnabled } from "@/features/auth/domain/signup";
 
 import {
   MasterLoginForm,
 } from "@/components/auth/MasterLoginForm";
 
+// #139: "Crear una cuenta" only with the sign-up open (D-51), like the participant login.
 export default function MasterLoginPage() {
+  const signupOpen = signupEnabled(process.env.SIGNUP_ENABLED);
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-950 px-5 py-10 text-white">
 
@@ -29,7 +32,7 @@ export default function MasterLoginPage() {
 
         <section className="rounded-3xl border border-white/10 bg-white/[0.05] p-6 shadow-2xl">
           <MasterLoginForm />
-          <Link className="mt-4 block text-sky-300" href="/login/alumno">Crear una cuenta</Link>
+          {signupOpen && <Link className="mt-4 block text-sky-300" href="/login/alumno?registro=1">Crear una cuenta</Link>}
         </section>
 
       </div>
