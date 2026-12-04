@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {createRequire}=require('node:module');const base=path.resolve(__dirname,'../../apps/web'),ts=createRequire(base+'/package.json')('typescript');
 const load=file=>{const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}}).outputText,
- {exports,require:name=>name==='next/link'||name==='next/navigation'?{}:name==='react/jsx-runtime'?{jsx:()=>null,jsxs:()=>null}:name==='@/components/shared/Breadcrumbs'?load(base+'/src/components/shared/Breadcrumbs.tsx'):(()=>{throw new Error('unexpected import '+name)})()});return exports;};
+ {exports,require:name=>name==='next/link'||name==='next/navigation'||name==='lucide-react'?{}:name==='react/jsx-runtime'?{jsx:()=>null,jsxs:()=>null}:name==='@/components/shared/Breadcrumbs'?load(base+'/src/components/shared/Breadcrumbs.tsx'):name==='@/components/shared/RouteBar'?load(base+'/src/components/shared/RouteBar.tsx'):name==='./Breadcrumbs'?load(base+'/src/components/shared/Breadcrumbs.tsx'):(()=>{throw new Error('unexpected import '+name)})()});return exports;};
 const {backCrumb}=load(base+'/src/components/shared/Breadcrumbs.tsx');
 const plain=x=>JSON.parse(JSON.stringify(x));
 
@@ -35,3 +35,8 @@ assert.deepEqual(edit.slice(-2),[{label:'Ficha',href:g+'/fichas/abc'},{label:'Ed
 assert.deepEqual(plain(backCrumb(edit)),{label:'Ficha',href:g+'/fichas/abc'});
 assert.deepEqual(plain(gameCrumbItems(items,g,'/master/partidas/g10/fichas/abc')),plain(items),'another game with a longer id is not mistaken for this one');
 console.log('PASS game route: tabs go back to the campaign, a card back to Fichas, its editor back to the card');
+// #128: the Master's route (round "←" + route) goes back by the same rule as Breadcrumbs, and every Master screen uses it.
+const route=fs.readFileSync(base+'/src/components/shared/RouteBar.tsx','utf8');assert.match(route,/backCrumb\(items\)/);
+for(const f of ['features/companies/components/CompanyDetail.tsx','features/campaigns/components/CampaignDetail.tsx','features/games/components/GameCrumbs.tsx','features/cards/components/CampaignCardScreen.tsx'])
+  {const src=fs.readFileSync(base+'/src/'+f,'utf8');assert.match(src,/<RouteBar /,f);assert.doesNotMatch(src,/<Breadcrumbs /,f);}
+console.log('PASS master route: RouteBar on company, campaign, game and campaign cards, same back rule');
