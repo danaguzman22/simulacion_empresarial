@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -54,7 +55,7 @@ async function main() {
  for(const args of [['0','Semana','1','0'],['1','Semana','0','0'],['1','Semana','0','60'],['1','Semana','-1','0'],['1','','1','0']]) assert.throws(()=>domain.parsePeriodConfiguration(...args));
  async function fixture(campaign) {
   const c=campaign??randomUUID(),g=randomUUID();
-  if(!campaign){await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${c},${company},'Campaign',${master})`;for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${c},${id},${role})`;}
+  if(!campaign){await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${c},${company},'Campaign',${master})`;await addRoles(sql,c,[[master,'master'],[co,'co_master'],[observer,'observer']]);}
   await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${g},${c},${campaign?1:0},'Game')`;
   await sql`INSERT INTO game_state_sets(game_id,campaign_id,phase,created_by,updated_by)VALUES(${g},${c},'preparation',${master},${master})`;
   return {g,c};
@@ -64,7 +65,8 @@ async function main() {
  const a=await fixture();await assert.rejects(start.startGame(master,await request(a.g)));
  await assert.rejects(save(a.g,{},observer));
  const operationId=randomUUID();await save(a.g,{operationId});assert.equal((await save(a.g,{operationId})).replayed,true);
- assert.equal((await config.readPeriodConfiguration(a.g,observer)).canEdit,false);
+ // #9 (D-52): the Observer does not read the period configuration (preparation).
+ await assert.rejects(config.readPeriodConfiguration(a.g,observer));
  const stale=await request(a.g);await save(a.g,{expectedRevision:1},co);await assert.rejects(start.startGame(master,stale));
  await assert.rejects(save(a.g,{expectedRevision:1}));
  await start.startGame(master,await request(a.g));

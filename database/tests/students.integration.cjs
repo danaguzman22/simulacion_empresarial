@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -62,7 +63,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -114,7 +115,9 @@ async function main() {
  assert.equal((await assignments.readParticipants(a.game,master)).members.length,2);
  await assert.rejects(add(a,finance,'one@test.test'));
  await assert.rejects(add(a,other,'three@test.test'));
- for(const actor of [s1,co,observer])await assert.rejects(add(a,finance,'three@test.test',actor));
+ // #9 (D-52): the Co-Master arms teams too; never the Observer or a participant.
+ for(const actor of [s1,observer])await assert.rejects(add(a,finance,'three@test.test',actor));
+ assert.equal((await assignments.readParticipants(a.game,co)).canManage,true);await assert.rejects(assignments.readParticipants(a.game,observer));
  await assert.rejects(assignments.readParticipants(a.game,s1));
  await assert.rejects(cards.readCards({kind:'game',id:a.game},s1));
  await assert.rejects(start.startGame(s1,{gameId:a.game,operationId:randomUUID(),expectedRevision:0,catalogToken:'',expectedPeriodRevision:1}));
@@ -236,13 +239,16 @@ async function main() {
  offered=await emails();assert(!offered.includes('pick-a@test.test'),'whoever is already in the game is not offered again');assert(offered.includes('pick-b@test.test'));
  await assert.rejects(addById(pickRevoked),/membresía aprobada/);await assert.rejects(addById(pickOutsider),/membresía aprobada/);await assert.rejects(addById(randomUUID()),/membresía aprobada/);
  await assert.rejects(addById('not-a-uuid'),/Elegí al integrante/);
- for(const actor of [co,observer])await assert.rejects(addById(pickB,actor));
+ // #9 (D-52): the Co-Master may add members (covered above); the Observer never.
+ await assert.rejects(addById(pickB,observer));
  // Typing the e-mail still works for someone who is not in the list.
  await assignments.changeAssignment(master,{gameId:p.game,cardId:pickCard,email:'pick-b@test.test',operation:'add',assignmentId:'',expectedRevision:0});
  assert.equal((await assignments.readParticipants(p.game,master)).members.length,2);
- // Only the Master gets candidates; the database function returns nothing to anyone else and is not callable from the browser roles.
- for(const actor of [co,observer]){const r=await assignments.readParticipants(p.game,actor);assert.equal(r.canManage,false);assert.equal(r.candidates.length,0);}
- for(const actor of [co,observer,pickB,pickOutsider])assert.equal((await sql`select * from public.game_assignment_candidates(${p.game}::uuid,${actor}::uuid)`).length,0,'no candidates for '+actor);
+ // Only Master and Co-Master get candidates; the database function returns nothing to anyone else and is not callable from the browser roles.
+ // #9 (D-52): the Co-Master gets the picker like the Master (the database function accepts it, 0038); the Observer reads nothing.
+ {const r=await assignments.readParticipants(p.game,co);assert.equal(r.canManage,true);assert(r.candidates.length>0);}await assert.rejects(assignments.readParticipants(p.game,observer));
+ assert((await sql`select * from public.game_assignment_candidates(${p.game}::uuid,${co}::uuid)`).length>0,'the Co-Master gets candidates (0038)');
+ for(const actor of [observer,pickB,pickOutsider])assert.equal((await sql`select * from public.game_assignment_candidates(${p.game}::uuid,${actor}::uuid)`).length,0,'no candidates for '+actor);
  for(const role of ['anon','authenticated'])assert.equal((await sql`select has_function_privilege(${role},'public.game_assignment_candidates(uuid,uuid)','EXECUTE') as allowed`)[0].allowed,false);
  for(const role of ['anon','authenticated'])for(const fn of ['public.guard_campaign_staff_not_member()','public.guard_game_card_assignment()'])assert.equal((await sql`select has_function_privilege(${role},${fn},'EXECUTE') as allowed`)[0].allowed,false,fn+' not executable by '+role);
  console.log('PASS Equipos picker: active members not in the game with e-mail, Master only, add by id or by e-mail with the same checks');
@@ -257,7 +263,7 @@ async function main() {
  }
  // A role in another campaign does not matter.
  const q=await fixture(),qCard=await makeCard(q,'Other picker');
- await sql`insert into campaign_members(campaign_id,profile_id,role) values(${q.campaign},${pickA},'observer')`;
+ await addRoles(sql,q.campaign,[[pickA,'observer']]);
  assert(!JSON.parse(JSON.stringify((await assignments.readParticipants(q.game,master)).candidates)).some(c=>c.id===pickA),'observer of q is not offered in q');
  await assert.rejects(assignments.changeAssignment(master,{gameId:q.game,cardId:qCard,email:'',profileId:pickA,operation:'add',assignmentId:'',expectedRevision:0}),/Master, Co-Master u Observador/);
  assert.equal((await sql`select * from game_card_assignments where game_id=${p.game} and profile_id=${pickA}`).length,1,'still a member of p, where pickA has no role');
@@ -267,7 +273,9 @@ async function main() {
  await db.transaction(tx=>roles.requireNotGameMember(tx,p.campaign,pickOutsider));
  for(const role of ['master','co_master','observer'])await assert.rejects(sql`insert into campaign_members(campaign_id,profile_id,role) values(${p.campaign},${pickA},${role})`,/GAME_MEMBER_CANNOT_BE_CAMPAIGN_STAFF/);
  await assert.rejects(sql`update campaign_members set profile_id=${pickA} where campaign_id=${p.campaign} and profile_id=${observer}`,/GAME_MEMBER_CANNOT_BE_CAMPAIGN_STAFF/,'moving a role to a member is refused too');
- await sql`update campaign_members set role='observer' where campaign_id=${p.campaign} and profile_id=${co}`;await sql`update campaign_members set role='co_master' where campaign_id=${p.campaign} and profile_id=${co}`;
+ // #9 (0038): a role change needs its record ('remove' the old role, 'add' the new one) in the same transaction.
+ const recordedChange=(from,to)=>sql.begin(async t=>{await t`update campaign_members set role=${to} where campaign_id=${p.campaign} and profile_id=${co}`;await t`insert into campaign_role_changes(campaign_id,actor_id,profile_id,role,operation) values(${p.campaign},${master},${co},${from},'remove'),(${p.campaign},${master},${co},${to},'add')`;});
+ await recordedChange('co_master','observer');await recordedChange('observer','co_master');
  // Rows from before 0036 stay (the Master removes them in Equipos), can still be moved, and are not inherited.
  const [legacyRow]=await sql`select id,revision from game_card_assignments where game_id=${legacy.game} and profile_id=${master}`;
  assert(legacyRow,'the old row is kept');

@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -52,7 +53,7 @@ async function main() {
  const company=randomUUID(),campaign=randomUUID(),game=randomUUID(),baseCard=randomUUID(),card=randomUUID();
  await sql`insert into companies(id,name,created_by) values(${company},'Legacy company',${master})`;
  await sql`insert into campaigns(id,company_id,name,created_by) values(${campaign},${company},'Legacy campaign',${master})`;
- for(const [id,role]of [[master,'master'],[co,'co_master']])await sql`insert into campaign_members(campaign_id,profile_id,role) values(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[co,'co_master']]);
  await sql`insert into games(id,campaign_id,sequence,name) values(${game},${campaign},0,'Legacy game')`;
  await sql`insert into campaign_role_cards(id,campaign_id,name,created_by,updated_by) values(${baseCard},${campaign},'Engineering',${master},${master})`;
  await sql`insert into game_role_cards(id,game_id,campaign_id,source_card_id,name,private_information,secret_objective,created_by,updated_by) values(${card},${game},${campaign},${baseCard},'Engineering','PRIVATE','SECRET',${master},${master})`;

@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -44,7 +45,7 @@ async function main(){
  for(const id of [master,co,observer,outsider])await sql`INSERT INTO auth.users VALUES(${id},'test@example.test','{}')`;
  await sql`INSERT INTO companies(id,name,created_by)VALUES(${company},'Test',${master})`;
  await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Test',${master})`;
- for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
  for(const [id,n]of [[g0,0],[g1,1]])await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${id},${campaign},${n},'Game')`;
  for(const [id,key,unit]of [[lead,'lead_time','días'],[pending,'inventory','u']])await sql`INSERT INTO kpi_definitions(id,campaign_id,key,name,unit,precision,required,created_by)VALUES(${id},${campaign},${key},${key},${unit},2,true,${master})`;
  await sql.begin(async tx=>{

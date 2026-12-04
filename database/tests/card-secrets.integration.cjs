@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -74,7 +75,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -102,7 +103,8 @@ async function main() {
  const assign=(f,card,email)=>assignment.changeAssignment(master,{gameId:f.game,cardId:card.id,email,operation:'add',assignmentId:'',expectedRevision:0});
  await assign(a,engineering,'one@test.test');await assign(a,engineering,'two@test.test');await assign(a,finance,'three@test.test');await assign(b,other,'three@test.test');
  assert.equal(engineering.secretRevealLimit,2);assert.equal(engineering.secretRevealSeconds,10);
- for(const actor of [co,observer,s1])await assert.rejects(secrets.configureReveals(actor,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10}));
+ // #9 (D-52): the Co-Master configures reveals too; the Observer and the participants never.
+ for(const actor of [observer,s1])await assert.rejects(secrets.configureReveals(actor,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10}));
  await secrets.configureReveals(master,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10});
  await assert.rejects(secrets.configureReveals(master,{gameId:a.game,cardId:engineering.id,revision:0,limit:1,seconds:1}));
  assert.equal((await secrets.revealSecret(s1,a.game,randomUUID())).status,'closed');

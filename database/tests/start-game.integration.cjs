@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -48,7 +49,7 @@ async function main(){
  const repo=load(base+'/src/features/games/repositories/start-game.repository.ts'),prep=load(base+'/src/features/preparation/repositories/preparation.repository.ts'),manage=load(base+'/src/features/preparation/repositories/kpi-management.repository.ts'),lifecycle=load(base+'/src/features/games/repositories/game-lifecycle.repository.ts');
  const roundsRepo=load(base+'/src/features/rounds/repositories/round.repository.ts'),kpiRepo=load(base+'/src/features/kpis/repositories/game-kpi.repository.ts');
  const periods=load(base+"/src/features/rounds/repositories/period-configuration.repository.ts");
- async function fixture(){const campaign=randomUUID(),game=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;for(const [id,role] of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${campaign},${id},${role})`;await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${game},${campaign},0,'Game')`;
+ async function fixture(){const campaign=randomUUID(),game=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${game},${campaign},0,'Game')`;
  await periods.savePeriodConfiguration(master,{gameId:game,operationId:randomUUID(),expectedRevision:0,count:6,label:'Semana',durationSeconds:1230});
  for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]){const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),expectedRevision:d.revision,catalogToken:d.catalogToken,operation:'create_kpi',definition});}return {game,campaign};}
  async function request(game){const d=await prep.readPreparation(game,master);return {gameId:game,operationId:randomUUID(),expectedRevision:d.revision,catalogToken:d.catalogToken,expectedPeriodRevision:(await periods.readPeriodConfiguration(game,master)).revision};}
@@ -59,7 +60,8 @@ async function main(){
  let setup=await setupRepo.readGameSetup(s69.game,master);assert.equal(setup.complete.kpis,false);assert.equal(setup.complete.tiempos,true);assert(setup.missing.some(m=>/^KPIs: .*obligatorios/.test(m)));
  for(const tab of ['metas','reglas','fichas','equipos'])assert.equal(setup.complete[tab],false);
  await fill(s69.game);setup=await setupRepo.readGameSetup(s69.game,master);assert.equal(setup.complete.kpis,true);assert.deepEqual([...setup.missing],[]);
- assert((await setupRepo.readGameSetup(s69.game,observer)).missing.some(m=>/Solo Master o Co-Master/.test(m)),'observer reads the summary but cannot start');
+ // #9 (D-52): the Observer has no preparation: no setup summary at all.
+ await assert.rejects(setupRepo.readGameSetup(s69.game,observer),'the observer gets no setup summary');
  await assert.rejects(setupRepo.readGameSetup(s69.game,randomUUID()),'non-members get no summary');
  console.log('PASS #69 setup summary: tab completion, missing items, observer cannot start, outsiders denied');
  await assert.rejects(repo.startGame(observer,await request(a.game)));
@@ -68,10 +70,11 @@ async function main(){
  await assert.rejects(repo.startGame(master,await request(a.game)));
  const states=await sql`SELECT * FROM game_state_sets WHERE game_id=${a.game}`;assert.equal(states.length,3);const initial=states.find(s=>s.phase==='initial'),current=states.find(s=>s.phase==='current'),preparation=states.find(s=>s.phase==='preparation');assert(initial.frozen_at);assert(preparation.frozen_at);assert.equal(current.frozen_at,null);
  const iv=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${initial.id} ORDER BY kpi_definition_id`;const cv=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${current.id} ORDER BY kpi_definition_id`;assert.deepEqual(iv,cv);assert(iv.some(v=>v.ordinal_key==='medium'));assert(iv.some(v=>v.value==='35.5'));
- assert((await repo.readGameLifecycle(a.game,observer)).snapshots.every(s=>s.values.some(v=>v.value==='Medio')));
+ // #9 (D-52): the frozen states (Control tab) are for Master and Co-Master; the Observer does not read them.
+ assert((await repo.readGameLifecycle(a.game,co)).snapshots.every(s=>s.values.some(v=>v.value==='Medio')));await assert.rejects(repo.readGameLifecycle(a.game,observer));
  let controls=await kpiRepo.readGameKpiControls(a.game,master);assert.equal(controls.canEdit,false);const periodRows=await roundsRepo.readRounds(a.game,master);const first=periodRows.rounds[0];await roundsRepo.mutateRound(master,{gameId:a.game,roundId:first.id,operation:'start',operationId:randomUUID(),expectedRevision:first.revision});controls=await kpiRepo.readGameKpiControls(a.game,master);assert.equal(controls.canEdit,true);const cash=controls.kpis.find(k=>k.name==='Fondos'),inventory=controls.kpis.find(k=>k.name==='Inventario');assert(cash&&inventory);
  const cashChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:cash.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'30'};await kpiRepo.updateGameKpi(master,cashChange);assert.equal((await kpiRepo.updateGameKpi(master,cashChange)).replayed,true);await assert.rejects(kpiRepo.updateGameKpi(master,{...cashChange,operationId:randomUUID(),rawValue:'31'}));
- controls=await kpiRepo.readGameKpiControls(a.game,co);const inventoryChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:inventory.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'low'};await kpiRepo.updateGameKpi(co,inventoryChange);assert.equal((await kpiRepo.readGameKpiControls(a.game,observer)).canEdit,false);
+ controls=await kpiRepo.readGameKpiControls(a.game,co);const inventoryChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:inventory.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'low'};await kpiRepo.updateGameKpi(co,inventoryChange);await assert.rejects(kpiRepo.readGameKpiControls(a.game,observer));
  const updatedCurrent=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${current.id} ORDER BY kpi_definition_id`;assert(updatedCurrent.some(v=>v.value==='30'));assert(updatedCurrent.some(v=>v.ordinal_key==='low'));assert((await sql`SELECT value FROM game_state_values WHERE state_set_id=${initial.id} AND value IS NOT NULL`)[0].value!=='30');assert.equal((await sql`SELECT count(*)::int n FROM game_kpi_changes WHERE game_id=${a.game}`)[0].n,2);
  await assert.rejects(sql`UPDATE game_state_values SET value=99 WHERE state_set_id=${initial.id} AND value IS NOT NULL`);
  await assert.rejects(sql`UPDATE game_state_values SET value=99 WHERE state_set_id=${preparation.id} AND value IS NOT NULL`);
@@ -104,7 +107,7 @@ async function main(){
  const valuesOf=async(game,phase)=>sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=(SELECT id FROM game_state_sets WHERE game_id=${game} AND phase=${phase}) ORDER BY kpi_definition_id`;
  await sql`UPDATE games SET status='active' WHERE id=${a.game}`;
  await assert.rejects(lifecycle.deleteGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));await assert.rejects(lifecycle.resetGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));
- await completeRounds(a.game);assert.equal((await repo.readGameLifecycle(a.game,master)).canFinish,true);assert.equal((await repo.readGameLifecycle(a.game,observer)).canFinish,false);
+ await completeRounds(a.game);assert.equal((await repo.readGameLifecycle(a.game,master)).canFinish,true);await assert.rejects(repo.readGameLifecycle(a.game,observer));
  await assert.rejects(lifecycle.finishGame(observer,op(a.game)));const finishInput=op(a.game);await lifecycle.finishGame(master,finishInput);assert.equal((await lifecycle.finishGame(master,finishInput)).replayed,true);
  assert.equal((await sql`SELECT status FROM games WHERE id=${a.game}`)[0].status,'completed');assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);assert.deepEqual(await valuesOf(a.game,'initial'),iv);
  assert((await sql`SELECT frozen_at FROM game_state_sets WHERE game_id=${a.game} AND phase IN ('current','final')`).every(r=>r.frozen_at));
@@ -155,7 +158,7 @@ async function main(){
  // accepts a true record: same transaction as the game, Master or Co-Master, once.
  const gamesRepo=load(base+'/src/features/games/repositories/game.repository.ts');
  const freshCampaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${freshCampaign},${company},'Fresh',${master})`;
- for(const [id,role] of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${freshCampaign},${id},${role})`;
+ await addRoles(sql,freshCampaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
  const created=(await gamesRepo.createGame({campaignId:freshCampaign,profileId:co,name:'Primera',type:'custom'})).game.id;
  const [creationAudit]=await sql`select operation,actor_id,campaign_id,details from game_lifecycle_changes where game_id=${created}`;
  assert.equal(creationAudit.operation,'create');assert.equal(creationAudit.actor_id,co);assert.equal(creationAudit.campaign_id,freshCampaign);
