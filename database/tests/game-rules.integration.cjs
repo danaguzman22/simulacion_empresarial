@@ -130,6 +130,7 @@ async function main() {
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
  await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0033_section_requirements.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0035_card_archetype.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
  await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0039_card_ability_uses.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});/* #23: the app reads ability uses (0039) */
+ await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0040_kpi_adjustments.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});/* #95: the app records how a KPI was adjusted (0040) */
  beforeCards=false;cache.clear();reload();
  // Multiple rules touch the same KPI, with independent audited revisions in one close.
  const b=await fixture();await add(b.game,definition(b.cash,'-5000',0));await add(b.game,definition(b.cash,'-2000',1));await add(b.game,definition(b.cash,'100',2));

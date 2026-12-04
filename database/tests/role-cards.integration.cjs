@@ -86,6 +86,7 @@ async function main() {
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
  await migrate('0032_rule_effect_messages.sql');await migrate('0033_section_requirements.sql');await migrate('0035_card_archetype.sql');await migrate('0037_game_create_audit.sql');/* #107: the app records a game's creation */await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
  await migrate('0039_card_ability_uses.sql');/* #23: the app reads ability uses (0039) */
+ await migrate('0040_kpi_adjustments.sql');/* #95: the app records how a KPI was adjusted (0040) */
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID();
  for(const id of [master,co,observer])await sql`INSERT INTO auth.users VALUES(${id},'goals@test.test','{}')`;
  const institution=await require('./institution-fixture.cjs')(sql,[master,co,observer],master);
