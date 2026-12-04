@@ -24,6 +24,11 @@ export const gameKpiChanges = pgTable("game_kpi_changes", {
   revision: integer("revision").notNull(),
   operation: text("operation").notNull().default("update"),
   requestHash: text("request_hash").notNull(),
+  // #95 (0040): how a manual change was made (new value, amount or percent), its quantity and the public reason shown
+  // on the wall. Null for situations, rules and manual changes made before 0040.
+  adjustMode: text("adjust_mode").$type<"value" | "amount" | "percent">(),
+  adjustAmount: numeric("adjust_amount"),
+  publicReason: text("public_reason"),
   before: jsonb("before").notNull(),
   after: jsonb("after").notNull(),
   transactionId: text("transaction_id").notNull().default(sql`pg_current_xact_id()::text`),
@@ -42,6 +47,8 @@ export const gameKpiChanges = pgTable("game_kpi_changes", {
   foreignKey({ name: "game_kpi_changes_kpi_game_campaign_fk", columns: [t.gameId, t.kpiDefinitionId, t.campaignId], foreignColumns: [gameKpis.gameId, gameKpis.kpiDefinitionId, gameKpis.campaignId] }).onDelete("restrict"),
   foreignKey({ name: "game_kpi_changes_definition_campaign_fk", columns: [t.kpiDefinitionId, t.campaignId], foreignColumns: [kpiDefinitions.id, kpiDefinitions.campaignId] }).onDelete("restrict"),
   check("game_kpi_changes_operation_valid", sql`${t.operation} = 'update'`),
+  check("game_kpi_changes_adjust_valid", sql`(${t.adjustMode} is null and ${t.adjustAmount} is null) or (${t.source} = 'manual' and ((${t.adjustMode} = 'value' and ${t.adjustAmount} is null) or (${t.adjustMode} = 'amount' and ${t.adjustAmount} is not null and ${t.adjustAmount} <> 0 and abs(${t.adjustAmount}) < 1000000000000000000000000) or (${t.adjustMode} = 'percent' and ${t.adjustAmount} is not null and ${t.adjustAmount} <> 0 and ${t.adjustAmount} >= -100 and ${t.adjustAmount} <= 1000)))`),
+  check("game_kpi_changes_reason_valid", sql`${t.publicReason} is null or (${t.source} = 'manual' and ${t.publicReason} = btrim(${t.publicReason}) and char_length(${t.publicReason}) between 1 and 120 and ${t.publicReason} !~ '[[:cntrl:]]')`),
   check("game_kpi_changes_revision_positive", sql`${t.revision} > 0`),
   check("game_kpi_changes_before_object", sql`jsonb_typeof(${t.before}) = 'object'`),
   check("game_kpi_changes_after_object", sql`jsonb_typeof(${t.after}) = 'object'`),
