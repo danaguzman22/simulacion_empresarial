@@ -10,7 +10,7 @@ export function GameResetForm({ gameId, gameName }: { gameId: string; gameName: 
   const [state, action, pending] = useActionState(resetGameAction, {});
   const operationId = useRef<string | null>(null);
   return <div>
-    <p className="mb-3 text-sm text-slate-300">Descarta lo jugado y vuelve a la preparación previa al inicio.</p>
+    <p className="mb-3 text-sm text-[#C2CDD8]">Descarta lo jugado y vuelve a la preparación previa al inicio.</p>
     <ConfirmByNameDialog label="Reiniciar partida" expectedName={gameName} action={action} pending={pending} pendingLabel="Reiniciando…" error={state.error} success={state.success}
       consequences={<><p>Se descarta esta ejecución: períodos jugados, registros, situaciones y avisos.</p><p>La partida vuelve a su preparación. Se conservan los KPIs incluidos o excluidos, sus modos y valores iniciales, y vas a poder configurarla de nuevo.</p></>}
       onSubmit={event => {

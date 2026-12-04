@@ -5,7 +5,7 @@ import { getGameSetup } from "@/features/games/application/get-game-setup";
 import { GameDetail } from "@/features/games/components/GameDetail";
 import { GameLifecycle } from "@/features/games/components/GameLifecycle";
 import { GameStartButton } from "@/features/games/components/GameStartButton";
-import { UserBar } from "@/features/session/components/UserBar";
+import { PanelBar } from "@/components/shared/PanelBar";
 import { GameTabs } from "@/features/games/components/GameTabs";
 import { GameCurrentPeriod } from "@/features/rounds/components/GameCurrentPeriod";
 import { defaultGameTab, gameTabsFor, isPreparationStatus } from "@/features/games/domain/game-tabs";
@@ -24,7 +24,7 @@ export default async function GameLayout({ children, params }: { children: React
   // #9: the Observer has no preparation (no setup summary, no start button), only Dashboard and Registros.
   const editor = result.memberRole !== "observer";
   const setup = preparing && editor ? await getGameSetup(game.id) : null;
-  return <><UserBar area="panel" campaignRole={result.memberRole} /><GameDetail game={game} actions={<>{(game.status === "active" || game.status === "paused") && <GameCurrentPeriod gameId={game.id} />}<GameLifecycle gameId={game.id} part="actions" /></>} nav={<div className="flex flex-wrap items-end justify-between gap-x-6">
+  return <><PanelBar campaignRole={result.memberRole} /><GameDetail game={game} actions={<>{(game.status === "active" || game.status === "paused") && <GameCurrentPeriod gameId={game.id} />}<GameLifecycle gameId={game.id} part="actions" /></>} nav={<div className="flex flex-wrap items-end justify-between gap-x-6">
     <GameTabs gameId={game.id} tabs={gameTabsFor(game.status, result.memberRole)} defaultTab={defaultGameTab(game.status, result.memberRole)} complete={setup?.complete} notes={setup ? {
       // Metas and Reglas always show a state: ✓ when complete, otherwise "Falta" (required) or "Opcional".
       metas: setup.complete.metas ? undefined : setup.requirements.goals ? "Falta" : "Opcional",

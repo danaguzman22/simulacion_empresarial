@@ -16,7 +16,7 @@ import type {
 } from "./PreparationForm";
 
 const field =
-  "w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white";
+  "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-[#E6EDF3]";
 
 type CatalogKpi =
   PreparationData["catalog"][number];
@@ -127,7 +127,7 @@ function Operation({
         {children}
 
         <button
-          className="rounded-xl bg-white px-3 py-2 font-bold text-slate-950 disabled:opacity-50"
+          className="rounded-xl bg-[#38BDF8] px-3 py-2 font-bold text-[#0B1620] disabled:opacity-50"
           disabled={pending}
         >
           {pending
@@ -296,7 +296,7 @@ function Editor({
 
   return (
     <details className="mt-3">
-      <summary className="cursor-pointer text-sky-300">
+      <summary className="cursor-pointer text-[#7DD3FC]">
         Editar definición
       </summary>
 
@@ -425,13 +425,13 @@ function Editor({
 
         {valueType ===
           "ordinal" && (
-          <div className="space-y-3 rounded-xl border border-white/10 p-4">
+          <div className="space-y-3 rounded-xl border border-[#2F3D4C] p-4">
             <div>
               <p className="font-bold">
                 Niveles
               </p>
 
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#9FB0C2]">
                 La clave es el
                 valor técnico
                 guardado. La
@@ -509,7 +509,7 @@ function Editor({
 
             <button
               type="button"
-              className="rounded-xl border border-white/10 px-3 py-2 text-sm"
+              className="rounded-xl border border-[#2F3D4C] px-3 py-2 text-sm"
               onClick={
                 addOption
               }
@@ -546,7 +546,7 @@ function Editor({
           partidas
         </label>
 
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-[#9FB0C2]">
           Este valor por defecto
           no cambia la
           obligatoriedad de las
@@ -634,21 +634,21 @@ export function KpiManagement({
               key={
                 definition.id
               }
-              className="rounded-xl border border-white/10 p-4"
+              className="rounded-xl border border-[#2F3D4C] p-4"
             >
               <p className="font-bold">
                 {
                   definition.name
                 }{" "}
 
-                <span className="text-sm text-slate-400">
+                <span className="text-sm text-[#9FB0C2]">
                   {
                     definition.key
                   }
                 </span>
               </p>
 
-              <p className="mt-1 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-[#9FB0C2]">
                 {definition.valueType ===
                 "ordinal"
                   ? `Por niveles · ${definition.ordinalOptions
@@ -694,7 +694,7 @@ export function KpiManagement({
                   data={data}
                 />
               ) : (
-                <p className="mt-3 text-sm text-slate-400">
+                <p className="mt-3 text-sm text-[#9FB0C2]">
                   Definición
                   protegida por
                   uso histórico o
@@ -750,7 +750,7 @@ export function KpiManagement({
         }
       )}
 
-      <details className="rounded-xl border border-white/10 p-4">
+      <details className="rounded-xl border border-[#2F3D4C] p-4">
         <summary className="cursor-pointer font-bold">
           Agregar del catálogo
         </summary>
@@ -824,7 +824,7 @@ export function KpiManagement({
         )}
       </details>
 
-      <details className="rounded-xl border border-white/10 p-4">
+      <details className="rounded-xl border border-[#2F3D4C] p-4">
         <summary className="cursor-pointer">
           Administrar catálogo
           no seleccionado
@@ -843,7 +843,7 @@ export function KpiManagement({
           )
           .map((kpi) => (
             <div
-              className="mt-4 border-t border-white/10 pt-3"
+              className="mt-4 border-t border-[#2F3D4C] pt-3"
               key={kpi.id}
             >
               <p>

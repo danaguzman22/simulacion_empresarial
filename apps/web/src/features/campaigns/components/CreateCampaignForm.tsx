@@ -19,7 +19,7 @@ export function CreateCampaignForm({ companyId }: { companyId: string }) {
       <input type="hidden" name="companyId" value={companyId} />
 
       <div>
-        <label htmlFor="campaign-name" className="mb-2 block text-sm font-bold text-slate-200">
+        <label htmlFor="campaign-name" className="mb-2 block text-sm font-bold text-[#E6EDF3]">
           Nombre de la campaña
         </label>
         <input
@@ -28,12 +28,12 @@ export function CreateCampaignForm({ companyId }: { companyId: string }) {
           required
           minLength={2}
           placeholder="Ej: Comisión 2026"
-          className="w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3.5 text-white outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+          className="w-full rounded-2xl border border-[#2F3D4C] bg-[#121A24] px-4 py-3.5 text-[#E6EDF3] outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20"
         />
       </div>
 
       <div>
-        <label htmlFor="campaign-description" className="mb-2 block text-sm font-bold text-slate-200">
+        <label htmlFor="campaign-description" className="mb-2 block text-sm font-bold text-[#E6EDF3]">
           Descripción
         </label>
         <textarea
@@ -41,7 +41,7 @@ export function CreateCampaignForm({ companyId }: { companyId: string }) {
           name="description"
           rows={3}
           placeholder="Descripción opcional..."
-          className="w-full resize-none rounded-2xl border border-white/10 bg-slate-950 px-4 py-3.5 text-white outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+          className="w-full resize-none rounded-2xl border border-[#2F3D4C] bg-[#121A24] px-4 py-3.5 text-[#E6EDF3] outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20"
         />
       </div>
 
@@ -59,7 +59,7 @@ export function CreateCampaignForm({ companyId }: { companyId: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-2xl bg-white px-5 py-3.5 font-black text-slate-950 transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 disabled:cursor-wait disabled:opacity-50"
+        className="w-full rounded-2xl bg-[#38BDF8] px-5 py-3.5 font-black text-[#0B1620] transition hover:bg-[#7DD3FC] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7DD3FC] disabled:cursor-wait disabled:opacity-50"
       >
         {pending ? "Creando..." : "Crear campaña"}
       </button>

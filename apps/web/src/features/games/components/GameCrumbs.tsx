@@ -1,6 +1,7 @@
 "use client";
 import { usePathname } from "next/navigation";
-import { Breadcrumbs, type Crumb } from "@/components/shared/Breadcrumbs";
+import type { Crumb } from "@/components/shared/Breadcrumbs";
+import { RouteBar } from "@/components/shared/RouteBar";
 
 // #100: the game's route is drawn once by its layout for every tab. Inside a card of the Fichas tab it goes one or
 // two levels deeper ("… › <Partida> › Fichas › Ficha [› Editar]"), so the back button points to Fichas or to the card.
@@ -15,5 +16,5 @@ export function gameCrumbItems(items: Crumb[], gameBase: string, pathname: strin
 }
 
 export function GameCrumbs({ items, gameBase }: { items: Crumb[]; gameBase: string }) {
-  return <Breadcrumbs items={gameCrumbItems(items, gameBase, usePathname() ?? "")} />;
+  return <RouteBar items={gameCrumbItems(items, gameBase, usePathname() ?? "")} />;
 }

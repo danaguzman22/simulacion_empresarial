@@ -5,7 +5,7 @@ import { ruleAction,type RuleActionState } from "../application/rule-actions";
 import { effectFields } from "../domain/rule";
 import type { readRules } from "../repositories/rule.repository";
 type Data=Awaited<ReturnType<typeof readRules>>;
-const field="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2";
+const field="w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2";
 export function RuleForm({data,rule,remove=false}:{data:Data;rule?:Data["rules"][number];remove?:boolean}){
  const runtime=data.canEditEffects===true;
  const router=useRouter(),busy=useRef(false),id=useRef<string|null>(rule?.id??null),nextRow=useRef(rule?.effects.length??0);
@@ -29,16 +29,16 @@ export function RuleForm({data,rule,remove=false}:{data:Data;rule?:Data["rules"]
     </>}
     {runtime&&<label className="block">Motivo del cambio<textarea name="reason" required maxLength={2000} className={field}/></label>}
     <h4 className="font-bold">Efectos</h4>
-    {effects.map(e=>{const value=effectFields(e.amount);return <div key={e.key} className="grid gap-3 rounded-xl border border-white/10 p-3 sm:grid-cols-3">
+    {effects.map(e=>{const value=effectFields(e.amount);return <div key={e.key} className="grid gap-3 rounded-xl border border-[#2F3D4C] p-3 sm:grid-cols-3">
      <label>KPI{runtime?<><input type="hidden" name="kpiId" value={e.kpiId}/><p>{data.kpis.find(k=>k.id===e.kpiId)?.name}</p></>:<select name="kpiId" required defaultValue={e.kpiId} className={field}><option value="">Seleccionar indicador</option>{data.kpis.map(k=><option key={k.id} value={k.id}>{k.name} ({k.unit})</option>)}</select>}</label>
      <label>Operación<select name="direction" defaultValue={value.direction} className={field}><option value="increase">Aumentar</option><option value="decrease">Disminuir</option></select></label>
      <label>Valor<input name="magnitude" required maxLength={64} inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" defaultValue={value.magnitude} placeholder="Ej.: 5000" className={field}/></label>
      {!runtime&&<button type="button" className="underline" onClick={()=>{if(!rule)id.current=null;setEffects(old=>old.filter(v=>v.key!==e.key));}}>Quitar efecto</button>}
     </div>;})}
     {!runtime&&<button type="button" disabled={!data.kpis.length||effects.length>=data.kpis.length} className="underline disabled:opacity-50" onClick={()=>{if(!rule)id.current=null;const key=nextRow.current++;setEffects(old=>[...old,{key,kpiId:"",amount:""}]);}}>+ Agregar efecto</button>}
-    <p className="text-sm text-slate-400">Sumas o restas, sin separadores de miles. No se aplican ahora: se ejecutan al cerrar cada período.</p>
+    <p className="text-sm text-[#9FB0C2]">Sumas o restas, sin separadores de miles. No se aplican ahora: se ejecutan al cerrar cada período.</p>
    </>}
-   <button disabled={pending} className="rounded-xl bg-sky-200 px-4 py-2 font-bold text-slate-950 disabled:opacity-50">{pending?"Guardando...":remove?"Eliminar regla":"Guardar regla"}</button>
+   <button disabled={pending} className="rounded-xl bg-[#7DD3FC] px-4 py-2 font-bold text-[#0B1620] disabled:opacity-50">{pending?"Guardando...":remove?"Eliminar regla":"Guardar regla"}</button>
   </fieldset>
   {state.error&&<p role="alert" className="text-red-300">{state.error} <button type="button" className="underline" onClick={()=>router.refresh()}>Actualizar datos</button></p>}{state.success&&<p role="status" className="text-emerald-300">{state.success}</p>}
  </form>;

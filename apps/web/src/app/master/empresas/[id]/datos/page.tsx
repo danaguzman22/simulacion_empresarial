@@ -12,18 +12,18 @@ export default async function CompanyDataPage({ params }: { params: Promise<{ id
   if (result.status === "unauthenticated") redirect("/login/master");
   if (result.status === "not-found") notFound();
   const { company } = result;
-  return <section aria-label="Datos de la empresa" className="rounded-3xl border border-white/10 bg-white/[0.05] p-6">
+  return <section aria-label="Datos de la empresa" className="rounded-3xl border border-[#2F3D4C] bg-[#202B38] p-6">
     <dl className="grid gap-6 sm:grid-cols-2">
       <div className="sm:col-span-2">
-        <dt className="mb-2 text-sm text-slate-400">Descripción</dt>
+        <dt className="mb-2 text-sm text-[#9FB0C2]">Descripción</dt>
         <dd className="whitespace-pre-wrap break-words text-sm leading-6">{company.description || "Sin descripción."}</dd>
       </div>
       <div>
-        <dt className="mb-2 text-sm text-slate-400">Creada</dt>
+        <dt className="mb-2 text-sm text-[#9FB0C2]">Creada</dt>
         <dd><time dateTime={company.createdAt.toISOString()}>{company.createdAt.toLocaleDateString("es-AR")}</time></dd>
       </div>
       <div>
-        <dt className="mb-2 text-sm text-slate-400">Institución</dt>
+        <dt className="mb-2 text-sm text-[#9FB0C2]">Institución</dt>
         <dd className={company.institutionId ? "font-bold" : "font-bold text-amber-300"}>{company.institutionId ? "Vinculada" : "Pendiente de vinculación"}</dd>
       </div>
     </dl>

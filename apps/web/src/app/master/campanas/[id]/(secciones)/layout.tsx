@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { SectionTabs } from "@/components/shared/SectionTabs";
 import { getCampaignDetail } from "@/features/campaigns/application/get-campaign-detail";
 import { CampaignDetail } from "@/features/campaigns/components/CampaignDetail";
-import { UserBar } from "@/features/session/components/UserBar";
+import { PanelBar } from "@/components/shared/PanelBar";
 import { canSeeCampaignRoles } from "@/features/campaigns/domain/campaign-roles";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +18,9 @@ export default async function CampaignSectionsLayout({ children, params }: { chi
   if (result.status === "not-found") notFound();
   const base = `/master/campanas/${result.campaign.id}`;
   return <>
-    <UserBar area="panel" campaignRole={result.memberRole} />
+    <PanelBar campaignRole={result.memberRole} />
     <CampaignDetail campaign={result.campaign} canReturnToCompany={result.canReturnToCompany}
-      nav={<SectionTabs label="Secciones de la campaña" tabs={[{ href: base, label: "Partidas" }, ...(canSeeCampaignRoles(result.memberRole) ? [{ href: `${base}/fichas`, label: "Fichas" }, { href: `${base}/miembros`, label: "Miembros" }] : [])]} />}>
+      nav={<SectionTabs tone="panel" label="Secciones de la campaña" tabs={[{ href: base, label: "Partidas" }, ...(canSeeCampaignRoles(result.memberRole) ? [{ href: `${base}/fichas`, label: "Fichas" }, { href: `${base}/miembros`, label: "Miembros" }] : [])]} />}>
       <div className="mt-6">{children}</div>
     </CampaignDetail>
   </>;
