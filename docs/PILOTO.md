@@ -11,6 +11,24 @@ Reglas de la semana:
 
 Los nombres de los menús de Vercel y Supabase pueden cambiar un poco. Si algo no aparece donde dice esta guía, buscá la palabra entre comillas.
 
+## Antes de desplegar (lunes): migraciones de la nube
+
+Estado verificado el 04/12/2026, en solo lectura y sin aplicar nada: la nube tiene 37 migraciones registradas, hasta `0036_assignment_candidates`. Faltan `0037` a `0040`, que se aplican el lunes con backup, el preflight de cada una (`database/preflight/<número>.sql`) y el OK de Dana.
+
+### Diferencia conocida y no bloqueante: hashes de 0011 y 0029
+
+Al comparar `drizzle.__drizzle_migrations` de la nube con los archivos del repo, coinciden 35 de 37 hashes. Los dos que no coinciden son de septiembre de 2026:
+
+| Migración | Hash en la nube (inicio) | Hash del archivo del repo (inicio) |
+| --- | --- | --- |
+| `0011_round_lifecycle` | `74a742fd695d` | `da9c25529ebd` |
+| `0029_student_assignments` | `55b7b7309c8a` | `dee9ce3d0a2a` |
+
+- Se aplicaron desde una copia del archivo que no quedó guardada en git. El hash de la nube no coincide con ninguna versión de la historia, y no es por los finales de línea.
+- **No bloquea el lunes.** Drizzle decide qué migraciones aplicar por la fecha de la última registrada, no por el hash, así que no vuelve a correr ninguna de las dos.
+- **No se corrige.** No se edita `drizzle.__drizzle_migrations` (regla 10 de `CLAUDE.md`) ni las migraciones ya aplicadas (regla 3).
+- **En el preflight:** si aparecen exactamente estas dos diferencias, con estos hashes, es lo esperado. Cualquier otra diferencia, o una cantidad distinta de 37 antes de aplicar, sí es un problema nuevo: frenar y revisar.
+
 ## 1. Supabase (panel del proyecto de la nube)
 
 ### 1.1. Cerrar el registro
