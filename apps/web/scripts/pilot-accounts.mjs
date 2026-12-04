@@ -58,6 +58,9 @@ export function newPassword() {
   return Array.from({ length: 16 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 }
 
+// #136: Argentine time, 24 h ("4/12/26, 17:45"), like the NEXUS panel.
+const when = iso => new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" });
+
 const csvCell = value => /[",;\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
 async function allUsers(client) {
@@ -115,7 +118,7 @@ async function main() {
       if (user.user_metadata?.display_name !== person.name) problems.push(`nombre «${user.user_metadata?.display_name ?? "(vacío)"}», la lista dice «${person.name}»`);
       if (user.banned_until && new Date(user.banned_until) > new Date()) problems.push("BLOQUEADA");
       if (problems.length) failures.push(person.email);
-      say(`${problems.length ? problems.join("; ") : "bien (confirmada, con su nombre)"} · ${user.last_sign_in_at ? `entró por última vez el ${new Date(user.last_sign_in_at).toLocaleString("es-AR")}` : "todavía no entró"}`);
+      say(`${problems.length ? problems.join("; ") : "bien (confirmada, con su nombre)"} · ${user.last_sign_in_at ? `entró por última vez el ${when(user.last_sign_in_at)}` : "todavía no entró"}`);
     } else if (command === "nuevas-contrasenas") {
       const password = newPassword();
       const { error } = await client.auth.admin.updateUserById(user.id, { password });
