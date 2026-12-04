@@ -11,13 +11,110 @@ Reglas de la semana:
 
 Los nombres de los menús de Vercel y Supabase pueden cambiar un poco. Si algo no aparece donde dice esta guía, buscá la palabra entre comillas.
 
-## Antes de desplegar (lunes): migraciones de la nube
+## Paso a paso del lunes
 
-Estado verificado el 04/12/2026, en solo lectura y sin aplicar nada: la nube tiene 37 migraciones registradas, hasta `0036_assignment_candidates`. Faltan `0037` a `0040`, que se aplican el lunes con backup, el preflight de cada una (`database/preflight/<número>.sql`) y el OK de Dana.
+En orden. Cada paso dice quién lo hace y cómo se verifica. Ningún paso empieza si el anterior no quedó verificado. Lo que escribe en la nube (migraciones, merges, push) espera el OK de Dana en ese momento.
+
+Antes del lunes se hizo un ensayo completo en local, con esta misma configuración (registro cerrado, cuentas del script, armado de la partida y participantes en celular).
+
+### 1. Cortar `release/piloto` desde `develop`
+
+- **Quién:** Claude. El push de la rama espera el OK de Dana.
+- **Qué:**
+  - `git fetch` y crear `release/piloto` desde `origin/develop`;
+  - correr lint, `db:check`, build y todas las pruebas (unitarias e integración) en esa rama.
+- **Cómo se verifica:**
+  - `git log origin/main..release/piloto` no tiene ningún commit de la #7 ni de la #8: ninguno dice `(#7)` ni `(#8)`, y no hay migraciones después de `0040`;
+  - el journal termina en `0040_kpi_adjustments`;
+  - todas las pruebas en verde.
+
+### 2. Backup de la nube
+
+- **Quién:** Claude, con el OK de Dana. Es solo lectura y no muestra la conexión.
+- **Qué:** un `pg_dump` completo a `C:\dev\backups\nube-antes-piloto-<fecha>.sql`, fuera del repo.
+- **Cómo se verifica:** el archivo existe, no está vacío y trae las tablas principales (`games`, `campaigns`, `drizzle.__drizzle_migrations`).
+
+### 3. Preflight de la nube (solo lectura)
+
+- **Quién:** Claude. Le muestra los resultados a Dana.
+- **Qué:**
+  - el registro de migraciones;
+  - los `database/preflight/0037.sql` a `0040.sql`.
+- **Cómo se verifica:**
+  - hay 37 migraciones registradas y la última es `0036_assignment_candidates`;
+  - cada preflight da lo que su comentario dice que se espera;
+  - las únicas diferencias de hash son las de 0011 y 0029 (ver la diferencia conocida, más abajo).
+
+### 4. Migraciones 0037 a 0040, juntas en una sola corrida, con el OK de Dana
+
+- **Quién:** Claude corre `npm run db:migrate` una sola vez, después del backup, del preflight de las cuatro y del OK de Dana en ese momento.
+- **Por qué juntas:** `db:migrate` (drizzle-kit 0.31.10 con drizzle-orm 0.45.2 y el driver `postgres`) aplica todas las migraciones pendientes dentro de **una sola transacción**. Verificado en el código instalado: `PgDialect.migrate` usa `session.transaction`, que es `client.begin`. Si cualquiera falla, no queda ninguna aplicada.
+- **Ensayo hecho el 04/12/2026** en bases descartables locales, con el mismo migrador:
+  - una base en 0036 con datos (institución, empresa, campaña y partida) pasó a 41 migraciones, sin error;
+  - con una 0040 rota a propósito, la corrida falló y la base quedó en 37, sin nada de 0037, 0038 ni 0039.
+  - 0037 a 0040 no tienen sentencias que no puedan ir dentro de una transacción.
+- **Cómo se verifica:**
+  - el registro pasa de 37 a 41 migraciones;
+  - los hashes de las cuatro nuevas coinciden con sus archivos;
+  - se vuelve a correr la parte de verificación de cada preflight.
+- **Si falla:**
+  - la base queda como estaba, en 37 migraciones (se confirma con la misma consulta);
+  - no se corrige a mano: se decide con Dana;
+  - el backup del paso 2 queda disponible.
+
+### 5. Supabase: registro cerrado y dirección de la app (secciones 1.1 y 1.2)
+
+- **Quién:** Dana, en el panel de Supabase.
+- **Cómo se verifica:** "Allow new users to sign up" apagado y "Confirm email" prendido. En Redirect URLs aparece la dirección de Vercel.
+
+### 6. `release/piloto` a `main`
+
+- **Quién:** Claude abre el PR `release/piloto → main`. Dana lo revisa y lo mergea.
+- **Cómo se verifica:** `main` tiene el mismo contenido que `release/piloto` y no tiene commits de la #7 ni de la #8.
+
+### 7. Vercel (sección 2)
+
+- **Quién:** Dana, en el panel de Vercel. Claude la acompaña con esta guía.
+- **Qué:** proyecto, variables **solo en Production**, rama `main`, región `pdx1` y despliegues solo de `main`.
+- **Cómo se verifica:**
+  - en Settings → Environment Variables ninguna variable dice "Preview" ni "Development";
+  - el despliegue dice **Ready**;
+  - en la URL `.vercel.app`, la portada dice "Acceso por invitación" y "Acceso de usuarios" no muestra "Crear mi cuenta".
+
+### 8. Cuentas de los invitados (sección 3)
+
+- **Quién:** Dana, en su terminal. La clave secreta nunca pasa por el chat.
+- **Cómo se verifica:**
+  - `verificar` termina en "Listo, sin problemas";
+  - Dana entra con una cuenta del piloto en la URL de Vercel;
+  - después de mandar las contraseñas, se borra la clave en Supabase (1.3) y se borra `contrasenas-1.csv`.
+
+### 9. Armar la partida (sección 4)
+
+- **Quién:** Dana como Master. El Co-Master entra para confirmar que ve todo.
+- **Cómo se verifica:**
+  - el Co-Master figura en Miembros;
+  - la partida está en borrador con KPIs, Tiempos, Metas, Fichas y Equipos marcados ✓;
+  - "Iniciar partida" queda habilitado.
+
+### 10. Ensayo general
+
+- **Quién:** Dana, el Co-Master y uno o dos invitados, cada uno desde su celular.
+- **Qué y cómo se verifica (lo mismo que el ensayo local):**
+  - iniciar la partida y la primera ronda: el reloj corre en el dashboard;
+  - ajuste de KPI del Co-Master: el muro dice "El Master…" y Registros dice quién fue;
+  - situación publicada: se ve en el muro;
+  - un participante usa una habilidad: su compañero de departamento la ve "Agotada";
+  - cada participante ve solo su ficha.
+
+### 11. Backup después del ensayo
+
+- **Quién:** Claude, con el OK de Dana (igual que el paso 2).
+- **Cómo se verifica:** igual que el paso 2, con el nombre `nube-despues-ensayo-<fecha>.sql`.
 
 ### Diferencia conocida y no bloqueante: hashes de 0011 y 0029
 
-Al comparar `drizzle.__drizzle_migrations` de la nube con los archivos del repo, coinciden 35 de 37 hashes. Los dos que no coinciden son de septiembre de 2026:
+Estado verificado el 04/12/2026, en solo lectura: la nube tiene 37 migraciones registradas, hasta `0036_assignment_candidates`. Al comparar `drizzle.__drizzle_migrations` con los archivos del repo coinciden 35 de 37 hashes. Los dos que no coinciden son de septiembre de 2026:
 
 | Migración | Hash en la nube (inicio) | Hash del archivo del repo (inicio) |
 | --- | --- | --- |
@@ -173,16 +270,23 @@ Se cargan la URL y la clave igual que en el paso 3.2, con una clave nueva que de
 
 Una contraseña olvidada durante la semana se resuelve con `nuevas-contrasenas` y una lista que tenga solo a esa persona.
 
-## 4. Preparar al Master (con la app de hoy)
+## 4. Armar la partida (Dana es la Master; su compañero, el Co-Master)
 
-En NEXUS, "habilitar creación de empresas" es el rol de docente de la institución. Hay que hacerlo en este orden:
+Dana es admin de la institución, así que ya puede crear empresas: no hace falta "Habilitar creación de empresas" para nadie. En este orden:
 
-1. **Cuenta:** el script crea la cuenta del Master, que va en la lista.
-2. **Él pide entrar:** entra por **Acceso de usuarios**, toca **"Unirme a otra institución"** (en el menú del avatar o en el aviso de la portada), busca la institución y toca **"Solicitar acceso"**.
-3. **Vos lo aprobás:** entrá por **Acceso administrativo → Mis instituciones →** la institución. En las solicitudes, tocá **"Aprobar como miembro"**.
-4. **Vos lo habilitás:** en la misma pantalla, en la lista de miembros, en su fila, tocá **"Habilitar creación de empresas"** y confirmá. Desde ahí figura como "Docente".
-5. **Él arma todo:** entra por **Acceso administrativo → Panel → "Crear empresa"**, elige la institución y crea la empresa. Después crea la campaña (queda como su Master), las fichas y las partidas.
+1. **Cuentas:** el script crea las cuentas del Co-Master y de los invitados. Todos van en la lista.
+2. **Piden entrar:** cada uno entra por **Acceso de usuarios** y toca **"Solicitá acceso"** (en el aviso de "Mis partidas"; también está "Unirme a otra institución" en el menú del avatar). Después busca la institución y toca **"Solicitar acceso"**.
+3. **Dana los aprueba:** entra por **Acceso administrativo → Mis instituciones →** la institución, y en las solicitudes toca **"Aprobar como miembro"**. A nadie se le habilita la creación de empresas.
+4. **Dana arma todo** desde el **Panel**:
+   - **"Crear empresa"**, eligiendo la institución;
+   - en la empresa, **"Crear campaña"** (Dana queda como su Master);
+   - en la campaña, **Miembros**: el correo del compañero, rol **Co-Master**, **"Sumar"**;
+   - en la campaña, **Fichas → "Nueva ficha"**: se puede partir de una plantilla (El Búho, El Zorro, …);
+   - en la campaña, **"Crear partida"**. En la partida:
+     - **KPIs:** "Crear KPI y agregarlo a esta partida" (hay predefinidos: Fondos, Lead Time, Inventario), cargar los valores iniciales y **"Guardar preparación"**;
+     - **Tiempos:** tipo, cantidad y duración, y **"Guardar períodos"**;
+     - **Metas:** **"Guardar meta"**;
+     - **Equipos:** cada invitado a su departamento.
+5. **Iniciar:** **"Iniciar partida"**, confirmar, y después **"Iniciar <período> 1"**.
 
-Los invitados pasan por los pasos 2 y 3: piden acceso y vos los aprobás como miembros, **sin** habilitar. Recién ahí aparecen en **Equipos** para que el Master los asigne. Solo aparecen los miembros activos de la institución.
-
-Por D-48, el Master, el Co-Master y el Observer de una campaña no pueden estar en los equipos de sus partidas.
+En **Equipos** solo aparecen los miembros activos de la institución. Por D-48, la Master, el Co-Master y el Observador de una campaña no pueden estar en los equipos de sus partidas: no aparecen en la lista.
