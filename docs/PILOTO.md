@@ -45,23 +45,22 @@ Antes del lunes se hizo un ensayo completo en local, con esta misma configuraci�
   - cada preflight da lo que su comentario dice que se espera;
   - las únicas diferencias de hash son las de 0011 y 0029 (ver la diferencia conocida, más abajo).
 
-### 4. Migraciones 0037 a 0040, de a una y con el OK de Dana en cada una
+### 4. Migraciones 0037 a 0040, juntas en una sola corrida, con el OK de Dana
 
-- **Quién:** Claude corre `db:migrate`, solo después del OK de Dana para esa migración.
-- **Cómo se aplica de a una:** `db:migrate` aplica todo lo pendiente. Para ir de a una, antes de cada corrida la carpeta `database/migrations` vuelve, sin commitear, al estado del merge que trajo esa migración. Ese estado termina justo en ella y su SQL es idéntico al de `develop` (verificado), así que el hash queda igual que si se aplicaran juntas. Al final se hace `git restore database/migrations`.
-
-  | Migración | Estado de la carpeta | Qué agrega |
-  | --- | --- | --- |
-  | `0037_game_create_audit` | merge del PR #115 (`4db6e26`) | registro de la creación de la primera partida |
-  | `0038_campaign_roles` | merge del PR #119 (`8172546`) | Co-Master y Observador, con historial |
-  | `0039_card_ability_uses` | merge del PR #126 (`5e59122`) | usos de habilidades |
-  | `0040_kpi_adjustments` | merge del PR #130 (`49b7668`) | ajustes de KPI por valor, monto o porcentaje |
-
-- **Cómo se verifica, después de cada una:**
-  - el registro tiene una migración más (38, 39, 40, 41);
-  - el hash de la última coincide con su archivo;
-  - se vuelve a correr la parte de verificación de su preflight.
-- **Si algo falla:** se frena. No se corrige a mano. Se decide con Dana, y el backup del paso 2 queda disponible.
+- **Quién:** Claude corre `npm run db:migrate` una sola vez, después del backup, del preflight de las cuatro y del OK de Dana en ese momento.
+- **Por qué juntas:** `db:migrate` (drizzle-kit 0.31.10 con drizzle-orm 0.45.2 y el driver `postgres`) aplica todas las migraciones pendientes dentro de **una sola transacción**. Verificado en el código instalado: `PgDialect.migrate` usa `session.transaction`, que es `client.begin`. Si cualquiera falla, no queda ninguna aplicada.
+- **Ensayo hecho el 04/12/2026** en bases descartables locales, con el mismo migrador:
+  - una base en 0036 con datos (institución, empresa, campaña y partida) pasó a 41 migraciones, sin error;
+  - con una 0040 rota a propósito, la corrida falló y la base quedó en 37, sin nada de 0037, 0038 ni 0039.
+  - 0037 a 0040 no tienen sentencias que no puedan ir dentro de una transacción.
+- **Cómo se verifica:**
+  - el registro pasa de 37 a 41 migraciones;
+  - los hashes de las cuatro nuevas coinciden con sus archivos;
+  - se vuelve a correr la parte de verificación de cada preflight.
+- **Si falla:**
+  - la base queda como estaba, en 37 migraciones (se confirma con la misma consulta);
+  - no se corrige a mano: se decide con Dana;
+  - el backup del paso 2 queda disponible.
 
 ### 5. Supabase: registro cerrado y dirección de la app (secciones 1.1 y 1.2)
 
