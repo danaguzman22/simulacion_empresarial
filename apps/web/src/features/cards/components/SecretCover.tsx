@@ -11,7 +11,7 @@ export function SecretCover({ text }: { text: string }) {
     </p>
     <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
       className={`absolute inset-0 grid place-items-center bg-slate-950/90 text-[11px] font-black uppercase tracking-[0.14em] text-amber-300 transition focus-visible:outline-2 focus-visible:outline-amber-300 ${open ? "pointer-events-none opacity-0" : ""}`}>
-      🂠 Objetivo secreto · Solo Master — tocar para ver
+      🂠 Objetivo secreto · Solo Master y Co-Master — tocar para ver
     </button>
     {open && <button type="button" onClick={() => setOpen(false)} className="absolute right-1 top-1 rounded px-1.5 text-[10px] text-slate-400 hover:text-white">Tapar</button>}
   </div>;

@@ -1,6 +1,7 @@
 export class AssignmentError extends Error {}
 export const canReadAssignedCard = (status: string) => ["active", "paused", "evaluation", "completed"].includes(status);
-export const canManageAssignments = (role: string, status: string) => role === "master" && ["draft", "ready", "active", "paused"].includes(status);
+// #9: the Master and the Co-Master arm the teams.
+export const canManageAssignments = (role: string, status: string) => (role === "master" || role === "co_master") && ["draft", "ready", "active", "paused"].includes(status);
 export const isUuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 // "add" takes the person chosen from the list (profileId) or, if they do not appear there, their registered e-mail.
 export type AssignmentCommand = { gameId: string; cardId: string; email: string; profileId?: string; assignmentId: string; expectedRevision: number; operation: "add" | "move" | "remove" };

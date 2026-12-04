@@ -9,6 +9,6 @@ export async function requireGameTab(gameId: string, tab: GameTab) {
   const result = await getGameDetail(gameId);
   if (result.status === "unauthenticated") redirect("/login/master");
   if (result.status === "not-found") notFound();
-  if (!gameTabsFor(result.game.status).includes(tab)) redirect(`/master/partidas/${gameId}/${defaultGameTab(result.game.status)}`);
+  if (!gameTabsFor(result.game.status, result.memberRole).includes(tab)) redirect(`/master/partidas/${gameId}/${defaultGameTab(result.game.status, result.memberRole)}`);
   return result.game;
 }

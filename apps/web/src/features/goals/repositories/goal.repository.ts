@@ -3,6 +3,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { gameGoals, gameGoalChanges, gameResults, gameStateSets, gameStateValues, rounds } from "@/db/schema";
 import { access, hash, selectionContext, type Transaction } from "@/features/preparation/repositories/preparation.repository";
+import { canWritePreparation } from "@/features/preparation/domain/preparation";
 import { classifyResult, GoalError, suggest, validateGoal, type GoalDefinition } from "../domain/goal";
 
 export type GoalInput = { gameId: string; operationId: string; operation: "create" | "update" | "delete" | "evaluate"; goalId?: string; expectedRevision?: number; definition?: GoalDefinition; fulfilled?: boolean; observation?: string | null };
@@ -23,7 +24,7 @@ export async function readGoals(gameId: string, actorId: string) {
     const [result] = await tx.select().from(gameResults).where(eq(gameResults.gameId, gameId));
     const evaluated = goals.filter(g => g.fulfilled !== null).length, fulfilled = goals.filter(g => g.fulfilled).length;
     return {
-      gameId, status: c.game.status, canCreate: c.role === "master" && (c.editable || (["active", "paused"].includes(c.game.status) && !!c.activeRound)), canEdit: c.role === "master" && c.editable, canEvaluate: c.role === "master" && c.game.status === "evaluation",
+      gameId, status: c.game.status, canCreate: canWritePreparation(c.role) && (c.editable || (["active", "paused"].includes(c.game.status) && !!c.activeRound)), canEdit: canWritePreparation(c.role) && c.editable, canEvaluate: canWritePreparation(c.role) && c.game.status === "evaluation",
       definitions: definitions.map(k => ({ id: k.id, name: k.name, valueType: k.valueType, unit: k.unit, ordinalOptions: k.ordinalOptions })),
       goals: goals.map(goal => {
         const definition = definitions.find(k => k.id === goal.kpiDefinitionId), currentValue = values.find(v => v.kpiDefinitionId === goal.kpiDefinitionId);
@@ -40,7 +41,7 @@ export async function mutateGoal(actorId: string, input: GoalInput) {
   const requestHash = hash({ actorId, ...input });
   return db.transaction(async tx => {
     const c = await context(tx, input.gameId, actorId, true);
-    if (c.role !== "master") throw new GoalError("Solo el Master puede gestionar y evaluar metas.");
+    if (!canWritePreparation(c.role)) throw new GoalError("Solo el Master o el Co-Master pueden gestionar y evaluar metas.");
     const [replay] = await tx.select().from(gameGoalChanges).where(eq(gameGoalChanges.operationId, input.operationId));
     if (replay) {
       if (replay.actorId !== actorId || replay.gameId !== input.gameId || replay.requestHash !== requestHash) throw new GoalError("La operación ya fue utilizada con otros datos.");

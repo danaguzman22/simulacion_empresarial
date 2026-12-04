@@ -7,7 +7,7 @@ import { cardModifierDefinitions, cardResponsibilities, campaignMembers, campaig
 import { access, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { UUID_PATTERN } from "@/features/preparation/domain/preparation";
 import { isArchetype, resolveArchetype, type Archetype } from "../domain/archetype";
-import { CardError, responsibilityKey, validateResponsibilities, validateModifiers, canEditCards, cardsEditable, validateCard, type CardScope } from "../domain/card";
+import { CardError, responsibilityKey, validateResponsibilities, validateModifiers, canEditCards, canReadPrivateCards, cardsEditable, validateCard, type CardScope } from "../domain/card";
 
 function validId(id: string) { if (!UUID_PATTERN.test(id)) throw new CardError("Ficha no disponible."); }
 async function context(tx: Transaction, scope: CardScope, actor: string, write: boolean) {
@@ -20,7 +20,7 @@ async function context(tx: Transaction, scope: CardScope, actor: string, write: 
   if (write) await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, scope.id)).for("update");
   const query = tx.select({ role: campaignMembers.role }).from(campaignMembers).where(and(eq(campaignMembers.campaignId, scope.id), eq(campaignMembers.profileId, actor)));
   const [member] = write ? await query.for("share") : await query;
-  if (!member || !["master", "co_master", "observer"].includes(member.role)) throw new CardError("No tenés acceso a estas fichas.");
+  if (!member || !canReadPrivateCards(member.role)) throw new CardError("No tenés acceso a estas fichas.");
   await requireCampaignInstitution(tx, scope.id, actor, write);
   return { campaignId: scope.id, role: member.role, editable: true };
 }
@@ -46,20 +46,20 @@ export async function readCards(scope: CardScope, actor: string) {
     const responsibilityCatalogue = canEdit ? await tx.select({ label: cardResponsibilities.label }).from(cardResponsibilities).where(eq(cardResponsibilities.ownerId, actor)).orderBy(asc(cardResponsibilities.normalizedLabel)) : [];
     if (scope.kind === "campaign") {
       const cards = await tx.select({
-        ...(ctx.role === "master" ? { privateInformation: campaignRoleCards.privateInformation, secretObjective: campaignRoleCards.secretObjective } : {}),
+        ...(canReadPrivateCards(ctx.role) ? { privateInformation: campaignRoleCards.privateInformation, secretObjective: campaignRoleCards.secretObjective } : {}),
         individualObjective: campaignRoleCards.individualObjective,
         configuredModifiers: campaignRoleCards.configuredModifiers, abilities: campaignRoleCards.abilities, weaknesses: campaignRoleCards.weaknesses,
-        restrictions: visibleRestrictions(campaignRoleCards.restrictions, ctx.role === "master"),
+        restrictions: visibleRestrictions(campaignRoleCards.restrictions, canReadPrivateCards(ctx.role)),
         selectedResponsibilities: campaignRoleCards.selectedResponsibilities, ana: campaignRoleCards.ana, vis: campaignRoleCards.vis, neg: campaignRoleCards.neg, ope: campaignRoleCards.ope, ada: campaignRoleCards.ada, id: campaignRoleCards.id, revision: campaignRoleCards.revision, name: campaignRoleCards.name, department: campaignRoleCards.department, description: campaignRoleCards.description, responsibilities: campaignRoleCards.responsibilities, publicInformation: campaignRoleCards.publicInformation, visualIdentity: campaignRoleCards.visualIdentity, archetype: campaignRoleCards.archetype }).from(campaignRoleCards).where(eq(campaignRoleCards.campaignId, ctx.campaignId)).orderBy(asc(campaignRoleCards.createdAt), asc(campaignRoleCards.id));
-      return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: [], canEdit, canReadPrivate: ctx.role === "master", campaignId: ctx.campaignId };
+      return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: [], canEdit, canReadPrivate: canReadPrivateCards(ctx.role), campaignId: ctx.campaignId };
     }
-    // Private columns never enter the DTO/query for Co-Master or Observer.
-    const columns = ctx.role === "master" ? { ...publicColumns, privateInformation: gameRoleCards.privateInformation, secretObjective: gameRoleCards.secretObjective } : publicColumns;
-    const cards = await tx.select({ ...columns, restrictions: visibleRestrictions(gameRoleCards.restrictions, ctx.role === "master") }).from(gameRoleCards).where(and(eq(gameRoleCards.gameId, scope.id), eq(gameRoleCards.campaignId, ctx.campaignId))).orderBy(asc(gameRoleCards.createdAt), asc(gameRoleCards.id));
+    // Private columns never enter the DTO/query for anyone but the Master and the Co-Master (#9).
+    const columns = canReadPrivateCards(ctx.role) ? { ...publicColumns, privateInformation: gameRoleCards.privateInformation, secretObjective: gameRoleCards.secretObjective } : publicColumns;
+    const cards = await tx.select({ ...columns, restrictions: visibleRestrictions(gameRoleCards.restrictions, canReadPrivateCards(ctx.role)) }).from(gameRoleCards).where(and(eq(gameRoleCards.gameId, scope.id), eq(gameRoleCards.campaignId, ctx.campaignId))).orderBy(asc(gameRoleCards.createdAt), asc(gameRoleCards.id));
     const associated = await tx.select({ id: gameRoleCards.sourceCardId }).from(gameRoleCards).where(eq(gameRoleCards.gameId, scope.id));
     const catalogue = canEdit ? await tx.select({ id: campaignRoleCards.id, name: campaignRoleCards.name, department: campaignRoleCards.department, visualIdentity: campaignRoleCards.visualIdentity }).from(campaignRoleCards).where(eq(campaignRoleCards.campaignId, ctx.campaignId)).orderBy(asc(campaignRoleCards.name), asc(campaignRoleCards.id)) : [];
     const used = new Set(associated.map(c => c.id));
-    return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: catalogue.filter(c => !used.has(c.id)), canEdit, canReadPrivate: ctx.role === "master", campaignId: ctx.campaignId };
+    return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: catalogue.filter(c => !used.has(c.id)), canEdit, canReadPrivate: canReadPrivateCards(ctx.role), campaignId: ctx.campaignId };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 export async function saveCard(scope: CardScope, actor: string, input: { id?: string; revision?: number; fields: Record<string, unknown>; selectedResponsibilities?: unknown; modifiers?: Record<string, unknown>; structure?: unknown; archetype?: unknown }) {
@@ -75,7 +75,7 @@ export async function saveCard(scope: CardScope, actor: string, input: { id?: st
   if (input.id) { validId(input.id); if (!Number.isSafeInteger(input.revision) || input.revision! < 0) throw new CardError("Revisión inválida."); }
   return db.transaction(async tx => {
     const ctx = await context(tx, scope, actor, true);
-    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master puede configurar fichas durante la preparación.");
+    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master o el Co-Master pueden configurar fichas durante la preparación.");
     if (structure) {
       const table = scope.kind === "game" ? gameRoleCards : campaignRoleCards;
       const [existing] = input.id ? await tx.select().from(table).where(and(eq(table.id,input.id),eq(table.campaignId,ctx.campaignId))) : [];
@@ -114,7 +114,7 @@ export async function addCardToGame(gameId: string, actor: string, sourceId: str
   validId(sourceId);
   return db.transaction(async tx => {
     const ctx = await context(tx, { kind: "game", id: gameId }, actor, true);
-    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master puede agregar fichas durante la preparación.");
+    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master o el Co-Master pueden agregar fichas durante la preparación.");
     await copyCampaignCards(tx, ctx.campaignId, gameId, actor, sourceId);
   });
 }
@@ -150,7 +150,7 @@ export async function createResponsibility(scope: CardScope, actor: string, raw:
   const [label] = validateResponsibilities([raw]);
   return db.transaction(async tx => {
     const ctx = await context(tx, scope, actor, true);
-    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master puede agregar responsabilidades durante la configuración.");
+    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master o el Co-Master pueden agregar responsabilidades durante la configuración.");
     return rememberResponsibility(tx, actor, label);
   });
 }
@@ -163,7 +163,7 @@ export async function createModifierDefinition(scope: CardScope, actor: string, 
   const definition = validateModifierDefinition(name, abbreviation);
   return db.transaction(async tx => {
     const ctx = await context(tx, scope, actor, true);
-    if (!canEditCards(ctx.role,ctx.editable)) throw new CardError("Solo el Master puede configurar modificadores durante la preparaci\u00f3n.");
+    if (!canEditCards(ctx.role,ctx.editable)) throw new CardError("Solo el Master o el Co-Master pueden configurar modificadores durante la preparaci\u00f3n.");
     await tx.insert(cardModifierDefinitions).values({ ...definition, normalizedName: responsibilityKey(definition.name), ownerId: actor }).onConflictDoNothing();
     const [stored] = await tx.select().from(cardModifierDefinitions).where(and(eq(cardModifierDefinitions.ownerId,actor),eq(cardModifierDefinitions.normalizedName,responsibilityKey(definition.name))));
     if (!stored || stored.abbreviation !== definition.abbreviation) throw new CardError("El nombre o la abreviatura ya est\u00e1n usados. Eleg\u00ed la definici\u00f3n existente u otros datos.");

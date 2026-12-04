@@ -27,7 +27,7 @@ export async function changeAssignment(actorId: string, command: AssignmentComma
   return db.transaction(async tx => {
     // Same lock order as Start/Reset/Delete. Permission is rechecked under lock.
     const { game, role } = await access(tx, command.gameId, actorId, true);
-    if (!canManageAssignments(role, game.status)) throw new AssignmentError("Solo el Master puede cambiar integrantes antes de la evaluación.");
+    if (!canManageAssignments(role, game.status)) throw new AssignmentError("Solo el Master o el Co-Master pueden cambiar integrantes antes de la evaluación.");
     if (command.operation !== "remove") {
       const [target] = await tx.select({ id: cards.id }).from(cards).where(and(eq(cards.id, command.cardId), eq(cards.gameId, game.id), eq(cards.campaignId, game.campaignId)));
       if (!target) throw new AssignmentError("El departamento no pertenece a esta partida.");
