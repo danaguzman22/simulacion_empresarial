@@ -5,7 +5,8 @@ import { wallKindLabels, type WallItem, type WallKind } from "../domain/wall";
 import { DashboardPanel } from "./DashboardPanel";
 
 const icons: Record<WallKind, LucideIcon> = { notice: Megaphone, situation: Zap, rule: Workflow, master_change: SlidersHorizontal, ability: Sparkles };
-const time = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+// #95: 24-hour clock ("18:16") on the whole wall.
+const time = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Argentina/Buenos_Aires" });
 
 // Notice wall (#35): newest first, each notice marked with its period, filterable by period.
 export function NoticeWall({ items }: { items: WallItem[] }) {

@@ -35,7 +35,10 @@ export type RecordsSource = {
   actors: Array<{ id: string; displayName: string }>;
   definitions: Array<{ id: string; name: string; unit: string }>;
   rules: Array<{ id: string; name: string }>;
-  changes: Array<Audit & { source: string; roundId: string; kpiDefinitionId: string; situationId: string | null; ruleExecutionId: string | null; before: unknown; after: unknown; amount: string | null }>;
+  changes: Array<Audit & { source: string; roundId: string; kpiDefinitionId: string; situationId: string | null; ruleExecutionId: string | null; before: unknown; after: unknown; amount: string | null;
+    adjustMode?: string | null; adjustAmount?: string | null; publicReason?: string | null }>;
+  // #95: the campaign role of each person, so a manual change says who made it (name and role).
+  actorRoles?: Array<{ id: string; role: string }>;
   situations: Array<{ id: string; actorId: string; roundId: string; title: string; description: string; publishedAt: Stamp }>;
   executions: Array<{ id: string; ruleId: string; roundId: string; reason: string; executedAt: Stamp }>;
   ruleChanges: Array<Audit & { ruleId: string; kpiDefinitionId: string; revision: number; beforeAmount: string; afterAmount: string; reason: string; discardedByResetId: string | null }>;
@@ -99,12 +102,19 @@ export function composeRecords(data: RecordsSource): RecordsData {
   const situationEffects = group(changes.filter(c => c.source === "situation" && c.situationId), c => c.situationId!);
   const ruleEffects = group(changes.filter(c => c.source === "rule" && c.ruleExecutionId), c => c.ruleExecutionId!);
   const events: RecordEvent[] = [];
+  const roleNames: Record<string, string> = { master: "Master", co_master: "Co-Master", observer: "Observador" };
+  const roles = new Map((data.actorRoles ?? []).map(r => [r.id, roleNames[r.role] ?? r.role]));
+  const adjustmentLabels: Record<string, string> = { value: "Valor nuevo", amount: "Monto", percent: "Porcentaje" };
   const tiePriorities = new Map<string, number>();
   const base = (id: string, kind: RecordKind, at: Stamp, source: string): RecordEvent => ({ id, kind, occurredAt: iso(at), periodId: null, title: "", description: "", actor: null, automatic: false, source, effects: [], discardedByResetId: null });
 
   for (const c of changes.filter(c => c.source === "manual")) events.push({
-    ...base(`manual:${c.id}`, "manual", c.createdAt, "Cambio manual de KPI"), periodId: period(c.roundId), actor: actor(c.actorId),
-    title: `Modificación de ${definitions.get(c.kpiDefinitionId)?.name ?? "un indicador"}`, description: "Valor actualizado manualmente.", effects: [effect(c)],
+    ...base(`manual:${c.id}`, "manual", c.createdAt, "Cambio manual de KPI"), periodId: period(c.roundId),
+    // #95 (D-54): how it was made and the public reason; the actor with their role (the wall only says "El Master").
+    actor: actor(c.actorId) && roles.get(c.actorId!) ? `${actor(c.actorId)} (${roles.get(c.actorId!)})` : actor(c.actorId),
+    title: `Modificación de ${definitions.get(c.kpiDefinitionId)?.name ?? "un indicador"}`,
+    description: [c.adjustMode ? adjustmentLabels[c.adjustMode] ?? null : "Valor actualizado manualmente.", c.adjustMode && c.adjustMode !== "value" && c.adjustAmount ? `${c.adjustMode === "percent" ? `${c.adjustAmount} %` : c.adjustAmount}` : null, c.publicReason ? `Motivo: ${c.publicReason}` : null].filter(Boolean).join(" · "),
+    effects: [effect(c)],
   });
   for (const s of data.situations) {
     const effects = (situationEffects.get(s.id) ?? []).map(effect);

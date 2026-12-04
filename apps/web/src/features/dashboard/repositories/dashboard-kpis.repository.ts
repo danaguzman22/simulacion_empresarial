@@ -51,7 +51,8 @@ export async function readDashboardIndicators(tx: Transaction, game: { id: strin
       executedAt: gameRuleExecutions.executedAt }).from(gameRuleExecutions).innerJoin(gameRules, eq(gameRules.id, gameRuleExecutions.ruleId))
       .where(and(eq(gameRuleExecutions.gameId, game.id), eq(gameRuleExecutions.stateSetId, currentSet.id), eq(gameRules.visibility, "display")));
     const wallChanges = await tx.select({ id: gameKpiChanges.id, source: gameKpiChanges.source, roundId: gameKpiChanges.roundId, kpiDefinitionId: gameKpiChanges.kpiDefinitionId,
-      situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, createdAt: gameKpiChanges.createdAt })
+      situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, createdAt: gameKpiChanges.createdAt,
+      adjustMode: gameKpiChanges.adjustMode, adjustAmount: gameKpiChanges.adjustAmount, publicReason: gameKpiChanges.publicReason })
       .from(gameKpiChanges).where(and(eq(gameKpiChanges.gameId, game.id), eq(gameKpiChanges.stateSetId, currentSet.id)));
     // #23: ability uses of the departments (not undone, not discarded by a Reset). Only public card data: department,
     // archetype emoji or visual identity, and the ability's name.
