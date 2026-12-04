@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { gameKpiChanges, gameLifecycleChanges, gamePreparationChanges, gameRuleChanges, gameRuleExecutions, gameRules, gameSituations, gameStateSets, kpiDefinitions, profiles, roundChanges, rounds, cardAbilityUses, gameRoleCards } from "@/db/schema";
+import { gameKpiChanges, gameLifecycleChanges, gamePreparationChanges, gameRuleChanges, gameRuleExecutions, gameRules, gameSituations, gameStateSets, kpiDefinitions, profiles, roundChanges, rounds, cardAbilityUses, gameRoleCards, campaignMembers } from "@/db/schema";
 import { access } from "@/features/preparation/repositories/preparation.repository";
 import { PreparationError, UUID_PATTERN } from "@/features/preparation/domain/preparation";
 import type { RecordsSource } from "../domain/record";
@@ -16,7 +16,7 @@ export async function readRecordsSource(gameId: string, actorId: string): Promis
     // Fixed query count: effects and actor/catalogue metadata are fetched in batches.
     const [periods, changes, situations, executions, ruleChanges, roundAudit, starts, lifecycle, ruleNames] = await Promise.all([
       tx.select({ id: rounds.id, sequence: rounds.sequence, status: rounds.status }).from(rounds).where(and(eq(rounds.gameId, gameId), eq(rounds.campaignId, campaignId))),
-      tx.select({ id: gameKpiChanges.id, actorId: gameKpiChanges.actorId, createdAt: gameKpiChanges.createdAt, source: gameKpiChanges.source, roundId: gameKpiChanges.roundId, kpiDefinitionId: gameKpiChanges.kpiDefinitionId, situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, amount: gameKpiChanges.amount }).from(gameKpiChanges).where(and(eq(gameKpiChanges.gameId, gameId), eq(gameKpiChanges.campaignId, campaignId))),
+      tx.select({ id: gameKpiChanges.id, actorId: gameKpiChanges.actorId, createdAt: gameKpiChanges.createdAt, source: gameKpiChanges.source, roundId: gameKpiChanges.roundId, kpiDefinitionId: gameKpiChanges.kpiDefinitionId, situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, amount: gameKpiChanges.amount , adjustMode: gameKpiChanges.adjustMode, adjustAmount: gameKpiChanges.adjustAmount, publicReason: gameKpiChanges.publicReason }).from(gameKpiChanges).where(and(eq(gameKpiChanges.gameId, gameId), eq(gameKpiChanges.campaignId, campaignId))),
       tx.select({ id: gameSituations.id, actorId: gameSituations.actorId, roundId: gameSituations.roundId, title: gameSituations.title, description: gameSituations.description, publishedAt: gameSituations.publishedAt }).from(gameSituations).where(and(eq(gameSituations.gameId, gameId), eq(gameSituations.campaignId, campaignId))),
       tx.select({ id: gameRuleExecutions.id, ruleId: gameRuleExecutions.ruleId, roundId: gameRuleExecutions.roundId, reason: gameRuleExecutions.reason, executedAt: gameRuleExecutions.executedAt }).from(gameRuleExecutions).where(and(eq(gameRuleExecutions.gameId, gameId), eq(gameRuleExecutions.campaignId, campaignId))),
       tx.select({ id: gameRuleChanges.id, ruleId: gameRuleChanges.ruleId, kpiDefinitionId: gameRuleChanges.kpiDefinitionId, revision: gameRuleChanges.revision, actorId: gameRuleChanges.actorId, createdAt: gameRuleChanges.createdAt, reason: gameRuleChanges.reason, beforeAmount: gameRuleChanges.beforeAmount, afterAmount: gameRuleChanges.afterAmount, discardedByResetId: gameRuleChanges.discardedByResetId }).from(gameRuleChanges).where(and(eq(gameRuleChanges.gameId, gameId), eq(gameRuleChanges.campaignId, campaignId))),
@@ -33,12 +33,14 @@ export async function readRecordsSource(gameId: string, actorId: string): Promis
       undoneAt: cardAbilityUses.undoneAt, undoneBy: cardAbilityUses.undoneBy, discardedAt: cardAbilityUses.discardedAt })
       .from(cardAbilityUses).innerJoin(gameRoleCards, and(eq(gameRoleCards.id, cardAbilityUses.cardId), eq(gameRoleCards.gameId, cardAbilityUses.gameId), eq(gameRoleCards.campaignId, cardAbilityUses.campaignId)))
       .where(and(eq(cardAbilityUses.gameId, gameId), eq(cardAbilityUses.campaignId, campaignId)));
+    // #95: the campaign role of each person (Registros say who made a manual change: name and role).
+    const actorRoles = await tx.select({ id: campaignMembers.profileId, role: campaignMembers.role }).from(campaignMembers).where(eq(campaignMembers.campaignId, campaignId));
     const actorIds = [...new Set([...changes, ...situations, ...ruleChanges, ...roundAudit, ...starts, ...lifecycle, ...abilityUses, ...abilityUses.map(u => ({ actorId: u.undoneBy }))].map(row => row.actorId).filter((id): id is string => id !== null))];
     const definitionIds = [...new Set([...changes, ...ruleChanges].map(row => row.kpiDefinitionId))];
     const [actors, definitions] = await Promise.all([
       actorIds.length ? tx.select({ id: profiles.id, displayName: profiles.displayName }).from(profiles).where(inArray(profiles.id, actorIds)) : [],
       definitionIds.length ? tx.select({ id: kpiDefinitions.id, name: kpiDefinitions.name, unit: kpiDefinitions.unit }).from(kpiDefinitions).where(and(eq(kpiDefinitions.campaignId, campaignId), inArray(kpiDefinitions.id, definitionIds))) : [],
     ]);
-    return { periodLabel: game.periodLabel ?? "Período", status: game.status, periods, actors, definitions, rules: ruleNames, changes, situations, executions, ruleChanges, roundChanges: roundAudit, starts, lifecycle, abilityUses };
+    return { periodLabel: game.periodLabel ?? "Período", status: game.status, periods, actors, definitions, rules: ruleNames, changes, situations, executions, ruleChanges, roundChanges: roundAudit, starts, lifecycle, abilityUses, actorRoles };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
