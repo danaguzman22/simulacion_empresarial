@@ -130,5 +130,24 @@ async function main(){
  assert.equal(domain.canManageCampaignRoles('co_master'),false);assert.equal(domain.canSeeCampaignRoles('observer'),false);
  sessionActor=null;
  console.log('PASS action: browser input validated (campaign, e-mail, role, person), Spanish messages');
+
+ // #9: the Panel of someone with a role in a company that is not theirs. "Campañas donde participo" lists the campaign
+ // (company, institution, role); the owner sees it under "Mis empresas", not here. "Ir a" offers the Panel; the route
+ // shows the company without a link (not theirs), so "Volver" goes to the Panel.
+ const campaignsRepo=load(base+'/src/features/campaigns/repositories/campaign.repository.ts');
+ const session=load(base+'/src/features/session/repositories/session.repository.ts');
+ await roles.changeCampaignRole(master,{operation:'add',campaignId:fresh,email:other+'@test.test',role:'observer'});
+ const shared=await campaignsRepo.findSharedCampaigns(co,institution);
+ assert.deepEqual(shared.map(c=>c.id).sort(),[campaign,fresh].sort(),'both campaigns where it is Co-Master');
+ {const row=shared.find(c=>c.id===fresh);assert.equal(row.role,'co_master');assert.equal(row.companyName,'Company');assert.equal(row.name,'Campaign');assert.ok(row.institutionName);}
+ assert.deepEqual((await campaignsRepo.findSharedCampaigns(other,institution)).map(c=>[c.id,c.role]),[[fresh,'observer']]);
+ assert.equal((await campaignsRepo.findSharedCampaigns(master,institution)).length,0,'the owner sees its campaigns under Mis empresas');
+ assert.equal((await campaignsRepo.findSharedCampaigns(co,randomUUID())).length,0,'only the active institution');
+ assert.equal((await campaignsRepo.findSharedCampaigns(outsider,undefined)).length,0);
+ for(const person of [co,other])assert.equal((await session.readAreaAccess(person)).panel,true,'Ir a offers the Panel');
+ const detail=load(base+'/src/features/campaigns/application/get-campaign-detail.ts');
+ for(const [person,role] of [[co,'co_master'],[other,'observer']]){sessionActor=person;const r=await detail.getCampaignDetail(fresh);assert.equal(r.status,'found');assert.equal(r.memberRole,role);assert.equal(r.canReturnToCompany,false);}
+ sessionActor=master;assert.equal((await detail.getCampaignDetail(fresh)).canReturnToCompany,true);sessionActor=null;
+ console.log('PASS panel for Co-Master and Observador: shared campaigns (company, institution, role), Ir a -> Panel, company without link in the route');
 }
 main().then(()=>sql.end()).catch(async e=>{console.error(e);process.exitCode=1;await sql.end();});
