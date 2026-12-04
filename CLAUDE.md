@@ -47,6 +47,7 @@ La dueña del proyecto es Dana. Ella decide. Hablale en español rioplatense, co
 8. Nunca uses las cuentas de prueba de Dana (admin1, prueba-sesion72, nexus@nexus.local y las que ella indique) para probar scripts ni flujos: creá cuentas propias descartables (por la app o por Supabase Auth local) y avisale cuáles creaste. Sus contraseñas no van en commits, issues, PRs ni mensajes.
 9. Nunca desactives triggers ni protecciones de la base para saltear sus reglas (`session_replication_role = replica`, `DISABLE TRIGGER`, borrar o editar registros que la base protege), tampoco en local. Si algo no se puede hacer respetando las reglas de la base, avisale a Dana y lo deciden juntas.
 10. Nunca edites a mano `drizzle.__drizzle_migrations` (ni el hash ni la fecha), tampoco en local. Si cambia una migración que todavía no está en la nube, en local se rehace bien: con una base descartable o con un reset de la base local aprobado por Dana. No se parchea el registro.
+11. El 3100 se levanta siempre con `npm run local:dev` (base y Supabase locales), nunca con `next dev` directo ni `npm run dev`: esos leen `.env.local`, que apunta a la nube. Lo mismo al reiniciarlo después de cambiar de rama (regla 7).
 
 ## Lo que nunca hacés sin que Dana lo apruebe en ese momento
 
