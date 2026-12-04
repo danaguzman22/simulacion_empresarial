@@ -1,49 +1,44 @@
 import { GameCrumbs } from "./GameCrumbs";
 import type { ReactNode } from "react";
+import { dark } from "@/components/shared/dark-theme";
 import type { getGameDetail } from "../application/get-game-detail";
-import { gameNumber, gameStatusLabels, gameTypeLabels } from "../domain/game";
+import { gameNumber, gameStatusLabels, gameTypeLabels, type GameStatus } from "../domain/game";
 
 type GameDetailProps = Pick<
   Extract<Awaited<ReturnType<typeof getGameDetail>>, { status: "found" }>,
   "game"
 > & { children?: ReactNode; actions?: ReactNode; nav?: ReactNode };
 
+// #128: status tag colors (green running, amber preparing or waiting, gray closed).
+const statusTones: Record<GameStatus, keyof typeof dark.status> = { draft: "draft", ready: "draft", active: "active", paused: "draft", evaluation: "draft", completed: "completed", cancelled: "completed" };
+
+// #128: the game in the dark neutral theme: route with "←", a compact header (status, number, name, description,
+// type, campaign, creation date) with the period and lifecycle actions, then the tabs.
 export function GameDetail({ game, children, actions, nav }: GameDetailProps) {
   return (
-    <main className="min-h-screen bg-slate-950 px-5 py-8 text-white">
-      <div className="mx-auto max-w-6xl">
+    <main className={`min-h-screen font-sans ${dark.page}`}>
+      <div className="mx-auto max-w-6xl px-4 py-5">
         <GameCrumbs gameBase={`/master/partidas/${game.id}`} items={[{ label: "Panel", href: "/master" }, { label: game.companyName, href: game.canOpenCompany ? `/master/empresas/${game.companyId}` : undefined }, { label: game.campaignName, href: `/master/campanas/${game.campaignId}` }, { label: game.name }]} />
 
-        <article className="mt-8 rounded-3xl border border-white/10 bg-white/[0.05] p-6 md:p-8">
+        <article className={`${dark.card} mt-4 p-5`}>
           <header>
-            <p className="text-xs font-black uppercase tracking-[0.35em] text-sky-400">
-              Partida {gameNumber(game.sequence)}
+            <p className="flex flex-wrap items-center gap-2">
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${dark.status[statusTones[game.status]]}`}>{gameStatusLabels[game.status]}</span>
+              <span className={`text-[11px] font-semibold uppercase tracking-[0.25em] ${dark.muted}`}>Partida {gameNumber(game.sequence)}</span>
             </p>
-            <h1 className="mt-3 break-words text-4xl font-black tracking-tight">
-              {game.name}
-            </h1>
+            <h1 className="mt-2 break-words text-2xl font-extrabold md:text-3xl">{game.name}</h1>
           </header>
 
-          <p className="mt-4 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-slate-400">
+          <p className={`mt-2 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 ${dark.soft}`}>
             {game.description || "Sin descripción."}
           </p>
 
-          <dl className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <dt className="mb-2 text-sm text-slate-400">Tipo</dt>
-              <dd className="font-bold">{gameTypeLabels[game.type]}</dd>
-            </div>
-            <div>
-              <dt className="mb-2 text-sm text-slate-400">Estado</dt>
-              <dd className="font-bold text-sky-400">{gameStatusLabels[game.status]}</dd>
-            </div>
-            <div>
-              <dt className="mb-2 text-sm text-slate-400">Campaña</dt>
-              <dd className="break-words font-bold">{game.campaignName}</dd>
-            </div>
-            <div>
-              <dt className="mb-2 text-sm text-slate-400">Fecha de creación</dt>
-              <dd>
+          <dl className={`mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm ${dark.muted}`}>
+            <div className="flex gap-1.5"><dt>Tipo</dt><dd className={`font-semibold ${dark.soft}`}>{gameTypeLabels[game.type]}</dd></div>
+            <div className="flex min-w-0 gap-1.5"><dt>Campaña</dt><dd className={`break-words font-semibold ${dark.soft}`}>{game.campaignName}</dd></div>
+            <div className="flex gap-1.5">
+              <dt>Creada</dt>
+              <dd className={dark.soft}>
                 <time dateTime={game.createdAt.toISOString()}>
                   {game.createdAt.toLocaleDateString("es-AR", {
                     timeZone: "America/Argentina/Buenos_Aires",

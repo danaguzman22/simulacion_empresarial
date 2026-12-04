@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
+import { dark } from "@/components/shared/dark-theme";
 import { CampaignList, type CampaignListItem } from "./CampaignList";
 import { CreateCampaignForm } from "./CreateCampaignForm";
 
@@ -8,25 +10,21 @@ type CompanyCampaignsProps = {
   campaigns: CampaignListItem[];
 };
 
+// #128: the list first; "Crear campaña" is a button that unfolds the same form (like "Crear empresa" in the Panel).
 export function CompanyCampaigns({ companyId, campaigns, canCreate }: CompanyCampaignsProps) {
   return (
-    <section aria-label="Campañas de la empresa" className="grid gap-8 lg:grid-cols-[380px_1fr]">
-      <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-6">
-        <h2 className="text-2xl font-black">Crear campaña</h2>
-        <div className="mt-6">
-          {canCreate ? <CreateCampaignForm companyId={companyId} /> : <p className="text-amber-300">Vinculá la empresa a una institución para crear nuevas campañas: <Link href={`/master/empresas/${companyId}/datos`} className="font-bold underline">ir a Datos</Link>.</p>}
-        </div>
+    <section aria-label="Campañas de la empresa" className="relative min-w-0">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="flex items-center gap-3 text-lg font-extrabold">Campañas
+          <span className={`rounded-full border border-[#2F3D4C] px-2.5 py-0.5 text-xs font-semibold ${dark.muted}`}>{campaigns.length}</span>
+        </h2>
+        {canCreate && <details className="group w-full sm:w-auto">
+          <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold ${dark.primary} ${dark.focus}`}><Plus aria-hidden className="h-4 w-4" />Crear campaña</summary>
+          <div className={`${dark.card} mt-3 p-5 sm:absolute sm:right-0 sm:z-20 sm:w-[26rem]`}><CreateCampaignForm companyId={companyId} /></div>
+        </details>}
       </div>
-
-      <div className="min-w-0">
-        <div className="mb-5 flex items-center justify-between gap-4">
-          <h2 className="text-2xl font-black">Campañas</h2>
-          <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-400">
-            {campaigns.length}
-          </span>
-        </div>
-        <CampaignList campaigns={campaigns} />
-      </div>
+      {!canCreate && <p className="mb-4 text-sm text-[#FDBA74]">Vinculá la empresa a una institución para crear nuevas campañas: <Link href={`/master/empresas/${companyId}/datos`} className="font-bold underline">ir a Datos</Link>.</p>}
+      <CampaignList campaigns={campaigns} />
     </section>
   );
 }

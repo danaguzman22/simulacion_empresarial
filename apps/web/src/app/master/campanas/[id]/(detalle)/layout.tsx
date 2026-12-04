@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getCampaignDetail } from "@/features/campaigns/application/get-campaign-detail";
-import { UserBar } from "@/features/session/components/UserBar";
+import { PanelBar } from "@/components/shared/PanelBar";
 
 export const dynamic = "force-dynamic";
 
@@ -10,5 +10,5 @@ export default async function CampaignDetailLayout({ children, params }: { child
   const result = await getCampaignDetail((await params).id);
   if (result.status === "unauthenticated") redirect("/login/master");
   if (result.status === "not-found") notFound();
-  return <><UserBar area="panel" campaignRole={result.memberRole} />{children}</>;
+  return <><PanelBar campaignRole={result.memberRole} />{children}</>;
 }
