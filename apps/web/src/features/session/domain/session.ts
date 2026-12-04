@@ -11,6 +11,15 @@ export const campaignRoleLabels: Record<CampaignRole, string> = { master: "Maste
 const campaignRoleRank: Record<CampaignRole, number> = { master: 0, co_master: 1, observer: 2 };
 
 // The name the person gave; without one, the e-mail.
+// Pilot front (Cuenta): how the person's name is shown. Spaces trimmed and collapsed, 2 to 80 characters, no control
+// characters. Returns the clean name, or null when it is not valid.
+export function cleanDisplayName(value: unknown) {
+  if (typeof value !== "string") return null;
+  const name = value.normalize("NFC").replace(/\s+/g, " ").trim();
+  if (name.length < 2 || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  return name;
+}
+
 export function personName(displayName: string | null | undefined, email: string | null | undefined) {
   return displayName?.trim() || email?.trim() || "Sin nombre";
 }

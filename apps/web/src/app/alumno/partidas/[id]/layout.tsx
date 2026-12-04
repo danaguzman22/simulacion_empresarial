@@ -4,14 +4,14 @@ import { notFound, redirect } from "next/navigation";
 import { getAuthenticatedUserId } from "@/features/auth/application/get-authenticated-user-id";
 import { loadDashboard } from "@/features/dashboard/application/get-dashboard";
 import { gameStatusLabels } from "@/features/games/domain/game";
-import { StudentGameTabs } from "@/features/students/components/StudentGameTabs";
+import { dark } from "@/components/shared/dark-theme";
 import { PendingGameNotice } from "@/features/students/components/PendingGameNotice";
 import { readPendingAssignedGame } from "@/features/students/repositories/student.repository";
 import { isUuid } from "@/features/students/domain/assignment";
 
 export const dynamic = "force-dynamic";
 
-// Participant's game page (#32): Mi ficha and Dashboard tabs. Only a participant with a card in this game,
+// Participant's game page (#32): Mi ficha and Dashboard (since the pilot front they are in the portal's bar). Only a participant with a card in this game,
 // once it started, gets in; staff go to the Panel. Before Start, the participant sees "todavía no empezó".
 export default async function StudentGameLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,15 +24,17 @@ export default async function StudentGameLayout({ children, params }: { children
     // Before Start, a person with a card here gets the same message as in "Mis partidas", not a 404.
     const pending = isUuid(id) ? await readPendingAssignedGame(id, actor) : null;
     if (!pending) notFound();
-    return <main className="min-h-screen bg-slate-950 px-5 py-8 text-white"><div className="mx-auto max-w-6xl">
+    return <>
       <Breadcrumbs items={[{ label: "Mis partidas", href: "/alumno" }, { label: pending.name }]} />
-      <section className="mt-6 rounded-3xl border border-white/10 p-6"><h1 className="text-xl font-bold">{pending.name}</h1><PendingGameNotice periods={pending} /></section>
-    </div></main>;
+      <section className={`${dark.card} mt-4 p-5`}><h1 className="text-xl font-bold">{pending.name}</h1><PendingGameNotice periods={pending} /></section>
+    </>;
   }
-  return <main className="min-h-screen bg-slate-950 px-5 py-8 text-white"><div className="mx-auto max-w-6xl">
+  return <>
     <Breadcrumbs items={[{ label: "Mis partidas", href: "/alumno" }, { label: data.game.name }]} />
-    <p className="mt-6 text-slate-400">{data.game.name} · {gameStatusLabels[data.game.status]}</p>
-    <StudentGameTabs gameId={data.game.id} />
+    <section className={`${dark.card} mt-4 px-5 py-3`}>
+      <p className={`text-[11px] font-semibold uppercase tracking-[0.25em] ${dark.muted}`}>{data.game.campaignName} · {gameStatusLabels[data.game.status]}</p>
+      <h1 className="truncate text-lg font-extrabold">{data.game.name}</h1>
+    </section>
     {children}
-  </div></main>;
+  </>;
 }

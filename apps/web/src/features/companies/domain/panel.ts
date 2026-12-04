@@ -14,3 +14,13 @@ export function panelLayout(input: { canCreate: boolean; companies: number; shar
 }
 
 export const createCompanyNotice = "Para crear empresas, pedile a un admin de tu institución que te habilite (\"Habilitar creación de empresas\").";
+
+// Pilot front: the Panel's tabs. Both only when there are shared campaigns and the companies section exists;
+// otherwise a single view. The default is the layout's main section; ?vista= picks one of the available ones.
+export type PanelView = "campanas" | "empresas";
+export function panelView(layout: PanelLayout, requested: unknown): { tabs: PanelView[]; current: PanelView } {
+  const tabs: PanelView[] = [...(layout.shared ? ["campanas" as const] : []), ...(layout.companies ? ["empresas" as const] : [])];
+  const fallback: PanelView = layout.sharedFirst || !layout.companies ? "campanas" : "empresas";
+  const current = tabs.includes(requested as PanelView) ? requested as PanelView : tabs.includes(fallback) ? fallback : (tabs[0] ?? "empresas");
+  return { tabs, current };
+}

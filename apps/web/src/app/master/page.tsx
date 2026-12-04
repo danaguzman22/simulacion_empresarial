@@ -5,14 +5,13 @@ import { getActiveInstitutionId } from "@/features/session/application/get-sessi
 import { UserBar } from "@/features/session/components/UserBar";
 import { findSharedCampaigns } from "@/features/campaigns/repositories/campaign.repository";
 import { SharedCampaigns } from "@/features/campaigns/components/SharedCampaigns";
-import { createCompanyNotice, panelLayout } from "@/features/companies/domain/panel";
+import { createCompanyNotice, panelLayout, panelView } from "@/features/companies/domain/panel";
+import Image from "next/image";
+import { Building2, ChevronRight, Plus } from "lucide-react";
+import { dark } from "@/components/shared/dark-theme";
 import {
   redirect,
 } from "next/navigation";
-
-import {
-  MasterHeader,
-} from "@/components/master/MasterHeader";
 
 import {
   getAuthenticatedUserId,
@@ -23,17 +22,13 @@ import {
 } from "@/features/companies/application/list-master-companies";
 
 import {
-  CompanyList,
-} from "@/features/companies/components/CompanyList";
-
-import {
   CreateCompanyForm,
 } from "@/features/companies/components/CreateCompanyForm";
 
 export const dynamic =
   "force-dynamic";
 
-export default async function MasterPage() {
+export default async function MasterPage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const userId =
     await getAuthenticatedUserId();
 
@@ -52,91 +47,47 @@ export default async function MasterPage() {
   // #72: everything in the panel belongs to the active institution (D-32, D-39).
   const activeInstitution = await getActiveInstitutionId();
   const institutions = (await teachingInstitutions(userId)).filter(i => i.id === activeInstitution);
-  const companies =
-    await listMasterCompanies(
-      userId,
-      activeInstitution
-    );
-
+  const companies = await listMasterCompanies(userId, activeInstitution);
   // #9: campaigns where the person has a role in someone else's company, and the form only for whoever can create.
   const shared = await findSharedCampaigns(userId, activeInstitution);
   const layout = panelLayout({ canCreate: institutions.length > 0, companies: companies.length, shared: shared.length });
-  const sharedSection = layout.shared && <SharedCampaigns campaigns={shared} />;
+  // Pilot front: sober Panel in the dark neutral theme, with tabs when there is more than one section.
+  const view = panelView(layout, (await searchParams).vista);
+  const tabLabels = { campanas: ["Campañas donde participo", shared.length], empresas: ["Mis empresas", companies.length] } as const;
 
-  return (
-    <>
-    <UserBar area="panel" />
-    <main className="min-h-screen bg-slate-950 px-5 py-8 text-white">
-      <div className="mx-auto max-w-6xl">
-
-        <MasterHeader />
-
-        {layout.sharedFirst && <div className="mt-10">{sharedSection}</div>}
-
-        <section className={`mt-10 grid gap-8 ${layout.createForm ? "lg:grid-cols-[380px_1fr]" : ""}`}>
-
-          {layout.createForm && <div>
-            <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-6">
-
-              <p className="text-xs font-black uppercase tracking-widest text-sky-400">
-                Nueva simulación
-              </p>
-
-              <h2 className="mt-2 text-2xl font-black">
-                Crear empresa
-              </h2>
-
-              <p className="mt-2 text-sm leading-6 text-slate-400">
-                La empresa será el escenario
-                base sobre el que se desarrollará
-                una o más campañas.
-              </p>
-
-              <div className="mt-6">
-                <CreateCompanyForm institutions={institutions} />
-              </div>
-
-            </div>
-          </div>}
-
-          <div className="space-y-10">
-
-            {layout.companies && <div>
-              <div className="mb-5 flex items-end justify-between">
-
-                <div>
-                  <p className="text-xs font-black uppercase tracking-widest text-sky-400">
-                    Simulaciones
-                  </p>
-
-                  <h2 className="mt-2 text-2xl font-black">
-                    Mis empresas
-                  </h2>
-                </div>
-
-                <span className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-400">
-                  {companies.length}
-                </span>
-
-              </div>
-
-              <CompanyList
-                companies={companies}
-              />
-            </div>}
-
-            {!layout.sharedFirst && sharedSection}
-
-            {layout.createNotice && <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-              {createCompanyNotice}
-            </p>}
-
-          </div>
-
-        </section>
-
+  return <div className={`min-h-screen font-sans ${dark.page}`}>
+    <header className={`border-b ${dark.bar}`}>
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5">
+        <div className="flex items-center gap-4"><Image src="/dashboard/logo-claro.webp" alt="NEXUS · Panel" width={1200} height={405} className="h-auto w-[112px] md:w-[136px]" priority />
+          <span className={`hidden rounded-full border border-[#2F3D4C] px-3 py-1 text-xs font-bold sm:inline ${dark.muted}`}>Panel</span></div>
+        <UserBar area="panel" inline />
       </div>
+    </header>
+    <main className="mx-auto max-w-6xl px-4 py-6">
+      <h1 className="text-3xl font-extrabold">Panel</h1>
+      <p className={`text-sm ${dark.muted}`}>Tus empresas simuladas y las campañas donde participás.</p>
+      {view.tabs.length > 1 && <nav aria-label="Secciones del panel" className="mt-5 grid gap-2 sm:flex">
+        {view.tabs.map(tab => <Link key={tab} href={`/master?vista=${tab}`} aria-current={tab === view.current ? "page" : undefined}
+          className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold ${dark.focus} ${tab === view.current ? dark.tabActive : `border border-[#2F3D4C] ${dark.tabIdle}`}`}>
+          {tabLabels[tab][0]}<span className={`rounded-full px-2 py-0.5 text-xs ${tab === view.current ? "bg-[#0B1620]/15" : "bg-[#2A3441]"}`}>{tabLabels[tab][1]}</span></Link>)}
+      </nav>}
+      {view.current === "campanas" && layout.shared && <section className="mt-5"><SharedCampaigns campaigns={shared} /></section>}
+      {view.current === "empresas" && layout.companies && <section className="relative mt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-extrabold">Mis empresas</h2>
+          {layout.createForm && <details className="group w-full sm:w-auto">
+            <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold ${dark.primary} ${dark.focus}`}><Plus aria-hidden className="h-4 w-4" />Crear empresa</summary>
+            <div className={`${dark.card} mt-3 p-5 sm:absolute sm:right-4 sm:z-20 sm:w-[26rem]`}><CreateCompanyForm institutions={institutions} /></div>
+          </details>}
+        </div>
+        {companies.length === 0 ? <p className={`${dark.card} mt-3 p-5 ${dark.soft}`}>Todavía no hay empresas. Creá la primera empresa ficticia para empezar una simulación.</p>
+          : <ul className="mt-3 grid gap-3 md:grid-cols-2">{companies.map(company => <li key={company.id}>
+            <Link href={`/master/empresas/${company.id}`} className={`${dark.card} flex items-center gap-4 p-4 hover:bg-[#263344] ${dark.focus}`}>
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#2A3441] ${dark.muted}`}><Building2 aria-hidden className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1"><h3 className="truncate font-extrabold">{company.name}</h3>
+                <p className={`truncate text-sm ${dark.muted}`}>{!company.institutionId ? "Pendiente de vinculación institucional" : company.description || "Empresa simulada"}</p></div>
+              <ChevronRight aria-hidden className="h-5 w-5 text-[#9FB0C2]" /></Link></li>)}</ul>}
+      </section>}
+      {layout.createNotice && <p className={`${dark.card} mt-6 p-4 text-sm ${dark.soft}`}>{createCompanyNotice}</p>}
     </main>
-    </>
-  );
+  </div>;
 }

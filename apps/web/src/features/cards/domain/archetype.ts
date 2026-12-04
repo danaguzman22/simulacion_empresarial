@@ -28,6 +28,20 @@ export function departmentColor(department: string) {
   return departmentPalette[hash % departmentPalette.length];
 }
 
+// Readable highlights in the archetype color (WCAG AA, 4.5:1). textOnAccent: the text over a solid accent (dark text on
+// yellow and green, whichever contrasts more). accentOnDark: the accent as text over the dark card, lightened only if
+// needed.
+const channel = (hex: string, i: number) => { const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const luminance = (hex: string) => 0.2126 * channel(hex, 0) + 0.7152 * channel(hex, 1) + 0.0722 * channel(hex, 2);
+export function contrastRatio(a: string, b: string) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+export const DARK_TEXT = "#0B1620", LIGHT_TEXT = "#FFFFFF";
+export function textOnAccent(accent: string) { return contrastRatio(DARK_TEXT, accent) >= contrastRatio(LIGHT_TEXT, accent) ? DARK_TEXT : LIGHT_TEXT; }
+const mix = (hex: string, white: number) => "#" + [0, 1, 2].map(i => Math.round(parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) * (1 - white) + 255 * white).toString(16).padStart(2, "0")).join("");
+export function accentOnDark(accent: string, surface = "#202B38") {
+  for (let white = 0; white <= 1; white += 0.05) { const color = mix(accent, white); if (contrastRatio(color, surface) >= 4.5) return color; }
+  return LIGHT_TEXT;
+}
+
 export function cardAccent(card: { archetype?: Archetype | null; department: string }) {
   return card.archetype && card.archetype !== "ninguno" ? archetypeInfo[card.archetype].color : departmentColor(card.department);
 }
