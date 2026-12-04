@@ -2,8 +2,8 @@
 import { useActionState } from "react";
 import { campaignRoleAction, type CampaignRoleState } from "../application/campaign-role-actions";
 
-const input = "mt-1 block w-full rounded bg-slate-900 p-2";
-const button = "rounded border border-sky-500 px-3 py-2 text-sm disabled:opacity-50";
+const input = "mt-1 block w-full rounded bg-[#1A2430] p-2";
+const button = "rounded border border-[#38BDF8] px-3 py-2 text-sm disabled:opacity-50";
 
 // #9: the Master adds a Co-Master or Observer with the e-mail the person uses to enter NEXUS.
 export function AddCampaignRoleForm({ campaignId }: { campaignId: string }) {

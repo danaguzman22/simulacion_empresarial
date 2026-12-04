@@ -5,7 +5,7 @@ import { operators } from "../domain/goal";
 import type { readGoals } from "../repositories/goal.repository";
 type Data = Awaited<ReturnType<typeof readGoals>>;
 type Goal = Data["goals"][number];
-const field = "w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2";
+const field = "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2";
 export function GoalForm({data,goal,operation}:{data:Data;goal?:Goal;operation:"create"|"update"|"delete"|"evaluate"}) {
   const busy = useRef(false), operationId = useRef<string | null>(null);
   const [state,action,pending] = useActionState(async(previous:GoalActionState,form:FormData) => {
@@ -40,7 +40,7 @@ export function GoalForm({data,goal,operation}:{data:Data;goal?:Goal;operation:"
         <label className="block">Evaluación del Master<select name="fulfilled" defaultValue={goal?.fulfilled === null ? "" : String(goal?.fulfilled)} required className={field}><option value="">Seleccionar...</option><option value="true">Cumplida</option><option value="false">No cumplida</option></select></label>
         <label className="block">Observación<textarea name="observation" maxLength={4000} defaultValue={goal?.observation ?? ""} className={field}/></label>
       </>}
-      <button disabled={pending} className="rounded-xl bg-sky-200 px-4 py-2 font-bold text-slate-950 disabled:opacity-50">{pending ? "Guardando..." : operation === "delete" ? "Eliminar meta" : operation === "evaluate" ? "Guardar evaluación" : "Guardar meta"}</button>
+      <button disabled={pending} className="rounded-xl bg-[#7DD3FC] px-4 py-2 font-bold text-[#0B1620] disabled:opacity-50">{pending ? "Guardando..." : operation === "delete" ? "Eliminar meta" : operation === "evaluate" ? "Guardar evaluación" : "Guardar meta"}</button>
     </fieldset>
     {state.error && <p role="alert" className="text-red-300">{state.error} <button type="button" className="underline" onClick={()=>window.location.reload()}>Recargar datos</button></p>}
     {state.success && <p role="status" className="text-emerald-300">{state.success}</p>}

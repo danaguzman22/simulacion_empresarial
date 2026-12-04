@@ -8,21 +8,21 @@ const initialState: CreateGameState = {};
 
 export function CreateGameForm({ campaignId }: { campaignId: string }) {
   const [state, formAction, pending] = useActionState(createGameAction, initialState);
-  const inputClass = "w-full rounded-2xl border border-white/10 bg-slate-950 px-4 py-3.5 text-white outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20";
+  const inputClass = "w-full rounded-2xl border border-[#2F3D4C] bg-[#121A24] px-4 py-3.5 text-[#E6EDF3] outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/20";
 
   return (
     <form action={formAction} className="space-y-5">
       <input type="hidden" name="campaignId" value={campaignId} />
       <div>
-        <label htmlFor="game-name" className="mb-2 block text-sm font-bold text-slate-200">Nombre de la partida</label>
+        <label htmlFor="game-name" className="mb-2 block text-sm font-bold text-[#E6EDF3]">Nombre de la partida</label>
         <input id="game-name" name="name" required className={inputClass} />
       </div>
       <div>
-        <label htmlFor="game-description" className="mb-2 block text-sm font-bold text-slate-200">Descripción (opcional)</label>
+        <label htmlFor="game-description" className="mb-2 block text-sm font-bold text-[#E6EDF3]">Descripción (opcional)</label>
         <textarea id="game-description" name="description" rows={3} className={inputClass} />
       </div>
       <div>
-        <label htmlFor="game-type" className="mb-2 block text-sm font-bold text-slate-200">Tipo</label>
+        <label htmlFor="game-type" className="mb-2 block text-sm font-bold text-[#E6EDF3]">Tipo</label>
         <select id="game-type" name="type" defaultValue="development" className={inputClass}>
           {Object.entries(gameTypeLabels).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
@@ -34,7 +34,7 @@ export function CreateGameForm({ campaignId }: { campaignId: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-2xl bg-white px-5 py-3.5 font-black text-slate-950 hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400 disabled:cursor-wait disabled:opacity-50"
+        className="w-full rounded-2xl bg-[#38BDF8] px-5 py-3.5 font-black text-[#0B1620] hover:bg-[#7DD3FC] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7DD3FC] disabled:cursor-wait disabled:opacity-50"
       >
         {pending ? "Creando..." : "Crear partida"}
       </button>

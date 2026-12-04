@@ -35,21 +35,21 @@ export function CurrentPeriodBar({ gameId, initial }: { gameId: string; initial:
     return () => { stopped = true; clearInterval(poll); clearInterval(tick); };
   }, [gameId, router]);
   const state = periodBarState(data.rounds);
-  if (state.kind === "all-completed") return <p className="mt-4 text-sm text-slate-400">Todos los períodos finalizaron.</p>;
+  if (state.kind === "all-completed") return <p className="mt-4 text-sm text-[#9FB0C2]">Todos los períodos finalizaron.</p>;
   if (state.kind === "none") return null;
   if (state.kind === "next") {
     const next = state.period;
-    return <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3" aria-label="Próximo período">
-      <p className="text-sm text-slate-400">Ningún período en curso.</p>
+    return <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[#2F3D4C] bg-[#202B38] px-5 py-3" aria-label="Próximo período">
+      <p className="text-sm text-[#9FB0C2]">Ningún período en curso.</p>
       {data.canManage && state.ready && <div key={next.revision} className="[&_form]:mt-0"><Action gameId={gameId} round={next} operation="start" label={`Iniciar ${data.periodLabel} ${next.sequence}`} /></div>}
     </div>;
   }
   const round = state.period;
   const remaining = remainingMilliseconds(round, now), expired = round.status === "active" && remaining <= 0;
-  return <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3" aria-label="Período en curso">
+  return <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl border border-[#2F3D4C] bg-[#202B38] px-5 py-3" aria-label="Período en curso">
     <p className="font-bold">{data.periodLabel} {round.sequence}</p>
     <p className="font-mono text-3xl tabular-nums" role="timer" aria-label="Tiempo restante del período">{format(remaining)}</p>
-    <p className="text-sm text-slate-400">{expired ? "Finalizada (sincronizando)" : roundLabels[round.status]}</p>
+    <p className="text-sm text-[#9FB0C2]">{expired ? "Finalizada (sincronizando)" : roundLabels[round.status]}</p>
     {data.canManage && !expired && <div key={round.revision} className="[&_form]:mt-0">
       {round.status === "active" && <Action gameId={gameId} round={round} operation="pause" label="Pausar" />}
       {round.status === "paused" && <Action gameId={gameId} round={round} operation="resume" label="Reanudar" />}

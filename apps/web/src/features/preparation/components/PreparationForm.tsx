@@ -28,7 +28,7 @@ const initial:
   PreparationActionState = {};
 
 const inputClass =
-  "w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white focus:outline-2 focus:outline-sky-400";
+  "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-[#E6EDF3] focus:outline-2 focus:outline-[#7DD3FC]";
 
 export function PreparationForm({
   gameId,
@@ -168,7 +168,7 @@ export function PreparationForm({
       >
         {data.sources.length >
           0 && (
-          <div className="space-y-3 rounded-xl border border-white/10 p-4">
+          <div className="space-y-3 rounded-xl border border-[#2F3D4C] p-4">
             <label className="flex gap-2">
               <input
                 type="checkbox"
@@ -267,7 +267,7 @@ export function PreparationForm({
                   key={
                     definition.id
                   }
-                  className="rounded-xl border border-white/10 p-4"
+                  className="rounded-xl border border-[#2F3D4C] p-4"
                 >
                   <div>
                     <span className="font-bold">
@@ -276,7 +276,7 @@ export function PreparationForm({
                       }
                     </span>
 
-                    <span className="ml-2 text-sm text-slate-400">
+                    <span className="ml-2 text-sm text-[#9FB0C2]">
                       {definition.valueType ===
                       "numeric"
                         ? `${definition.unit} · ${definition.precision} decimales`
@@ -284,10 +284,10 @@ export function PreparationForm({
                     </span>
                   </div>
 
-                  {definition.origin === "new" && <p className="mt-2 text-sm text-sky-300">Nuevo</p>}
+                  {definition.origin === "new" && <p className="mt-2 text-sm text-[#7DD3FC]">Nuevo</p>}
                   {definition.inherited && (
                     <>
-                      <p className="mt-2 text-sm text-sky-300">
+                      <p className="mt-2 text-sm text-[#7DD3FC]">
                         Heredado de {data.source?.name ?? "la partida anterior"}. Valor protegido.
                       </p>
                       <input type="hidden" name={`value:${definition.id}`} value={value} />
@@ -362,7 +362,7 @@ export function PreparationForm({
                     <span
                       className={`mt-2 block text-xs ${
                         configured
-                          ? "text-slate-400"
+                          ? "text-[#9FB0C2]"
                           : "text-amber-300"
                       }`}
                     >
@@ -374,13 +374,13 @@ export function PreparationForm({
 
                   {definition.valueType ===
                   "numeric" ? (
-                    <span className="mt-1 block text-xs text-slate-400">
+                    <span className="mt-1 block text-xs text-[#9FB0C2]">
                       {definition.allowsNegative
                         ? "Admite valores negativos."
                         : "No admite valores negativos."}
                     </span>
                   ) : (
-                    <span className="mt-1 block text-xs text-slate-400">
+                    <span className="mt-1 block text-xs text-[#9FB0C2]">
                       Seleccioná uno
                       de los niveles
                       definidos para
@@ -393,7 +393,7 @@ export function PreparationForm({
           )}
 
         {!copy && (
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-[#9FB0C2]">
             {missing.length
               ? `Preparación incompleta: ${missing.length} KPI(s) obligatorio(s) pendiente(s).`
               : "Sin KPIs obligatorios pendientes."}
@@ -415,7 +415,7 @@ export function PreparationForm({
         )}
 
         <button
-          className="rounded-xl bg-white px-4 py-3 font-bold text-slate-950 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-400"
+          className="rounded-xl bg-[#38BDF8] px-4 py-3 font-bold text-[#0B1620] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#7DD3FC]"
           disabled={pending}
         >
           {pending
