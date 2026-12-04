@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -58,7 +59,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -86,7 +87,8 @@ async function main() {
  assert.equal((await getGameRecords('invalid')).status,'not-found');assert.equal((await getGameRecords(randomUUID())).status,'not-found');
  const outsider=randomUUID();await sql`insert into auth.users values(${outsider},'outsider@test.test','{}')`;
  await assert.rejects(readRecordsSource(a.game,outsider));sessionActor=outsider;assert.equal((await getGameRecords(a.game)).status,'not-found');sessionActor=master;
- const separate=await fixture();await sql`delete from campaign_members where campaign_id=${separate.campaign} and profile_id=${master}`;await assert.rejects(readRecordsSource(separate.game,master));
+ // #9 (0038): the Master is never removed; an Observer removed (with its record) loses access to the records.
+ const separate=await fixture();await sql.begin(async t=>{await t`delete from campaign_members where campaign_id=${separate.campaign} and profile_id=${observer}`;await t`insert into campaign_role_changes(campaign_id,actor_id,profile_id,role,operation) values(${separate.campaign},${master},${observer},'observer','remove')`;});await assert.rejects(readRecordsSource(separate.game,observer));
  let p=await prep.readPreparation(a.game,master);await manage.mutateKpi(master,{gameId:a.game,operationId:randomUUID(),operation:'create_kpi',definition:{key:'lead',name:'Lead Time',unit:'semanas',precision:1,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},expectedRevision:p.revision,catalogToken:p.catalogToken});
  p=await prep.readPreparation(a.game,master);const lead=p.definitions.find(k=>k.key==='lead').id;
  await prep.writePreparation(master,{gameId:a.game,operationId:randomUUID(),operation:'save_values',expectedRevision:p.revision,catalogToken:p.catalogToken,sourceId:null,values:{[a.cash]:'128135',[a.inventory]:'medium',[lead]:'20'}});

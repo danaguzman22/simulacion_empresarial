@@ -22,7 +22,9 @@ export function validateCard(value: Record<string, unknown>, game: boolean) {
   }
   return result as CardFields;
 }
-export function canEditCards(role: string, editable = true) { return role === "master" && editable; }
+// #9: the Master and the Co-Master configure cards and see their private parts; the Observer does not see cards.
+export function canEditCards(role: string, editable = true) { return (role === "master" || role === "co_master") && editable; }
+export function canReadPrivateCards(role: string) { return role === "master" || role === "co_master"; }
 export function cardsEditable(status: string, states: { phase: string; frozenAt: Date | null }[]) {
   return ["draft", "ready"].includes(status) && !states.some(s => s.phase !== "preparation" || s.frozenAt !== null);
 }

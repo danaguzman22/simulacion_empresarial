@@ -3,6 +3,9 @@ import { teachingInstitutions } from "@/features/institutions/repositories/insti
 import { isTeacherAccount } from "@/features/auth/repositories/teacher-access.repository";
 import { getActiveInstitutionId } from "@/features/session/application/get-session";
 import { UserBar } from "@/features/session/components/UserBar";
+import { findSharedCampaigns } from "@/features/campaigns/repositories/campaign.repository";
+import { SharedCampaigns } from "@/features/campaigns/components/SharedCampaigns";
+import { createCompanyNotice, panelLayout } from "@/features/companies/domain/panel";
 import {
   redirect,
 } from "next/navigation";
@@ -55,6 +58,11 @@ export default async function MasterPage() {
       activeInstitution
     );
 
+  // #9: campaigns where the person has a role in someone else's company, and the form only for whoever can create.
+  const shared = await findSharedCampaigns(userId, activeInstitution);
+  const layout = panelLayout({ canCreate: institutions.length > 0, companies: companies.length, shared: shared.length });
+  const sharedSection = layout.shared && <SharedCampaigns campaigns={shared} />;
+
   return (
     <>
     <UserBar area="panel" />
@@ -63,9 +71,11 @@ export default async function MasterPage() {
 
         <MasterHeader />
 
-        <section className="mt-10 grid gap-8 lg:grid-cols-[380px_1fr]">
+        {layout.sharedFirst && <div className="mt-10">{sharedSection}</div>}
 
-          <div>
+        <section className={`mt-10 grid gap-8 ${layout.createForm ? "lg:grid-cols-[380px_1fr]" : ""}`}>
+
+          {layout.createForm && <div>
             <div className="rounded-3xl border border-white/10 bg-white/[0.05] p-6">
 
               <p className="text-xs font-black uppercase tracking-widest text-sky-400">
@@ -87,31 +97,39 @@ export default async function MasterPage() {
               </div>
 
             </div>
-          </div>
+          </div>}
 
-          <div>
+          <div className="space-y-10">
 
-            <div className="mb-5 flex items-end justify-between">
+            {layout.companies && <div>
+              <div className="mb-5 flex items-end justify-between">
 
-              <div>
-                <p className="text-xs font-black uppercase tracking-widest text-sky-400">
-                  Simulaciones
-                </p>
+                <div>
+                  <p className="text-xs font-black uppercase tracking-widest text-sky-400">
+                    Simulaciones
+                  </p>
 
-                <h2 className="mt-2 text-2xl font-black">
-                  Mis empresas
-                </h2>
+                  <h2 className="mt-2 text-2xl font-black">
+                    Mis empresas
+                  </h2>
+                </div>
+
+                <span className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-400">
+                  {companies.length}
+                </span>
+
               </div>
 
-              <span className="rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-bold text-slate-400">
-                {companies.length}
-              </span>
+              <CompanyList
+                companies={companies}
+              />
+            </div>}
 
-            </div>
+            {!layout.sharedFirst && sharedSection}
 
-            <CompanyList
-              companies={companies}
-            />
+            {layout.createNotice && <p className="rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
+              {createCompanyNotice}
+            </p>}
 
           </div>
 

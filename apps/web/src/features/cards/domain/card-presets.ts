@@ -1,7 +1,7 @@
 // Sources and classification decisions: docs/FICHAS_V2_FUENTES.md.
 // Presets are opt-in form defaults. No migration applies them to existing cards.
 // D-47: they also bring the C&D prototype's public and secret objectives, weakness and restriction (secret and the
-// restrictions tied to it are private: Solo Master).
+// restrictions tied to it are private: Solo Master y Co-Master).
 import type { ModifierKey } from "./card";
 import type { Ability, Weakness, Restriction, CardModifier } from "./card-structure";
 export type CardPreset = { id: string; label: string; fields: { name: string; department: string; description: string; visualIdentity: string; publicInformation: string; individualObjective: string; secretObjective: string }; responsibilities: string[]; modifiers: Record<ModifierKey, number>; configuredModifiers: CardModifier[]; abilities: Ability[]; weaknesses: Weakness[]; restrictions: Restriction[] };

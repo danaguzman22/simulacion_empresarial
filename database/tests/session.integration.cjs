@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -82,7 +83,7 @@ async function main() {
  const a2=randomUUID(),c2=randomUUID();
  await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${a2},${a.company},'CAMPAIGN-A2',${masterA}),(${c2},${c.company},'CAMPAIGN-C2',${masterC})`;
  await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${a2},${masterA},'master'),(${c2},${masterC},'master')`;
- await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${a2},${person},'observer'),(${c2},${person},'master')`;
+ await addRoles(sql,a2,[[person,'observer']]);await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${c2},${person},'master')`;
  await assert.rejects(sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${a.campaign},${person},'observer')`,/GAME_MEMBER_CANNOT_BE_CAMPAIGN_STAFF/);
  await sql`INSERT INTO companies(id,name,created_by,institution_id) VALUES(${randomUUID()},'OWN-A',${person},${A}),(${randomUUID()},'OWN-C',${person},${C})`;
  // Revoked from C after everything was set up.
@@ -125,7 +126,7 @@ async function main() {
  await sql`INSERT INTO auth.users VALUES(${outsider},'outsider@test.test','{}'),(${observerOnly},'observer-only@test.test','{}'),(${revokedPlayer},'revoked-player@test.test','{}')`;
  assert.deepEqual(plain(await session.readAreaAccess(outsider)),{participant:false,panel:false},'nothing: only Mis instituciones');
  await sql`insert into institution_members(institution_id,profile_id,role,granted_by) values(${B},${observerOnly},'member',${masterB})`;
- await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${b.campaign},${observerOnly},'observer')`;
+ await addRoles(sql,b.campaign,[[observerOnly,'observer']]);
  assert.deepEqual(plain(await session.readAreaAccess(observerOnly)),{participant:false,panel:true},'an Observer reaches the panel');
  // A card in an institution the person was later removed from does not open "Mis partidas".
  await sql`insert into institution_members(institution_id,profile_id,role,granted_by) values(${A},${revokedPlayer},'member',${masterA})`;

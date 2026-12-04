@@ -11,8 +11,8 @@ import { canWritePreparation } from "@/features/preparation/domain/preparation";
 import { assertTransition,RoundError,type RoundOperation } from "../domain/round";
 type Round=typeof rounds.$inferSelect;
 async function lock(tx:Transaction,gameId:string,actorId:string,write:boolean){
- const found=await access(tx,gameId,actorId,write);
- if(!write){await tx.select({id:campaigns.id}).from(campaigns).where(eq(campaigns.id,found.game.campaignId)).for("update");await tx.select({id:games.id}).from(games).where(eq(games.id,gameId)).for("update");return access(tx,gameId,actorId,false);}
+ const found=await access(tx,gameId,actorId,write,"staff");
+ if(!write){await tx.select({id:campaigns.id}).from(campaigns).where(eq(campaigns.id,found.game.campaignId)).for("update");await tx.select({id:games.id}).from(games).where(eq(games.id,gameId)).for("update");return access(tx,gameId,actorId,false,"staff");}
  return found;
 }
 async function audit(tx:Transaction,row:Round,actorId:string|null,operation:string,operationId:string,requestHash:string,before:Round|null,reason?:"timer"|"manual"){

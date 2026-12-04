@@ -21,13 +21,15 @@ export default async function GameLayout({ children, params }: { children: React
   if (result.status === "not-found") notFound();
   const { game } = result;
   const preparing = isPreparationStatus(game.status);
-  const setup = preparing ? await getGameSetup(game.id) : null;
+  // #9: the Observer has no preparation (no setup summary, no start button), only Dashboard and Registros.
+  const editor = result.memberRole !== "observer";
+  const setup = preparing && editor ? await getGameSetup(game.id) : null;
   return <><UserBar area="panel" campaignRole={result.memberRole} /><GameDetail game={game} actions={<>{(game.status === "active" || game.status === "paused") && <GameCurrentPeriod gameId={game.id} />}<GameLifecycle gameId={game.id} part="actions" /></>} nav={<div className="flex flex-wrap items-end justify-between gap-x-6">
-    <GameTabs gameId={game.id} tabs={gameTabsFor(game.status)} defaultTab={defaultGameTab(game.status)} complete={setup?.complete} notes={setup ? {
+    <GameTabs gameId={game.id} tabs={gameTabsFor(game.status, result.memberRole)} defaultTab={defaultGameTab(game.status, result.memberRole)} complete={setup?.complete} notes={setup ? {
       // Metas and Reglas always show a state: ✓ when complete, otherwise "Falta" (required) or "Opcional".
       metas: setup.complete.metas ? undefined : setup.requirements.goals ? "Falta" : "Opcional",
       reglas: setup.complete.reglas ? undefined : setup.requirements.rules || setup.counts.enabledRules > 0 ? "Falta" : "Opcional",
     } : undefined} />
-    {preparing && <GameStartButton gameId={game.id} />}
+    {preparing && editor && <GameStartButton gameId={game.id} />}
   </div>}>{children}<GameLifecycle gameId={game.id} gameName={game.name} part="danger" /></GameDetail></>;
 }

@@ -20,7 +20,7 @@ export async function loadCardView(scope: CardScope, cardId: string) {
 export function CardSheet({ scope, data, card, editHref }: Awaited<ReturnType<typeof loadCardView>> & { scope: CardScope; editHref: string }) {
   const details: [string, string | undefined][] = [
     ["Descripción", card.description], ["Información pública", card.publicInformation],
-    ...(data.canReadPrivate ? [["Información privada · Solo Master", card.privateInformation] as [string, string | undefined]] : []),
+    ...(data.canReadPrivate ? [["Información privada · Solo Master y Co-Master", card.privateInformation] as [string, string | undefined]] : []),
   ];
   return <div className="grid gap-6 md:grid-cols-[22rem_1fr]">
     <RoleCardView card={card} secret={card.secretObjective ? <SecretCover text={card.secretObjective} /> : null}

@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -44,7 +45,7 @@ async function main() {
  for(const f of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))<22).sort())await migrate(f);
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID(),campaign=randomUUID();for(const id of [master,co,observer])await sql`INSERT INTO auth.users VALUES(${id},'flexible@test.test','{}')`;
  await sql`INSERT INTO companies(id,name,created_by)VALUES(${company},'Company',${master})`;await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;
- for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
  let games,prep,manage,start,lifecycle,rounds,periods,goals,operational,configure;
  function modules(){const m=name=>load(base+'/src/features/'+name+'.ts');games=m('games/repositories/game.repository');prep=m('preparation/repositories/preparation.repository');manage=m('preparation/repositories/kpi-management.repository');start=m('games/repositories/start-game.repository');lifecycle=m('games/repositories/game-lifecycle.repository');rounds=m('rounds/repositories/round.repository');periods=m('rounds/repositories/period-configuration.repository');goals=m('goals/repositories/goal.repository');operational=m('kpis/repositories/game-kpi.repository');if(!legacy)configure=m('preparation/repositories/configure-source-kpi.repository');}
  modules();

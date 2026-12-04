@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -55,7 +56,7 @@ async function main() {
  const institution=await require('./institution-fixture.cjs')(sql,[master,observer,participant],master);
  await sql`INSERT INTO companies(id,name,created_by,institution_id) VALUES(${company},'Wall',${master},${institution})`;
  await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
- for(const [id,role] of [[master,'master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[observer,'observer']]);
  const module=name=>load(base+'/src/features/'+name+'.ts');
  const games=module('games/repositories/game.repository'),start=module('games/repositories/start-game.repository'),lifecycle=module('games/repositories/game-lifecycle.repository');
  const prep=module('preparation/repositories/preparation.repository'),manage=module('preparation/repositories/kpi-management.repository'),periods=module('rounds/repositories/period-configuration.repository');

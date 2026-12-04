@@ -22,17 +22,28 @@ export function isPreparationStatus(status: GameStatus) {
   return status === "draft" || status === "ready";
 }
 
-// Which tabs exist depends only on the game status; each tab's component still applies its own server rules.
-export function gameTabsFor(status: GameStatus): GameTab[] {
+const observerTabs: GameTab[] = ["dashboard", "registros"];
+
+function statusTabs(status: GameStatus): GameTab[] {
   if (isPreparationStatus(status)) return preparationTabs;
   if (status === "active" || status === "paused") return playingTabs;
   if (status === "evaluation" || status === "completed") return [...playingTabs, "evaluacion"];
   return ["registros"];
 }
 
-export function defaultGameTab(status: GameStatus): GameTab {
-  if (status === "evaluation" || status === "completed") return "evaluacion";
-  return gameTabsFor(status)[0];
+// Which tabs exist depends on the game status and, since #9 (D-52), on the role: the Observer only has Dashboard
+// and Registros (just Registros while the game is in preparation). Each tab's component still applies its own
+// server rules.
+export function gameTabsFor(status: GameStatus, role?: string): GameTab[] {
+  const tabs = statusTabs(status);
+  if (role !== "observer") return tabs;
+  const visible = tabs.filter(tab => observerTabs.includes(tab));
+  return visible.length ? visible : ["registros"];
+}
+
+export function defaultGameTab(status: GameStatus, role?: string): GameTab {
+  if (role !== "observer" && (status === "evaluation" || status === "completed")) return "evaluacion";
+  return gameTabsFor(status, role)[0];
 }
 
 export function isGameTab(value: string): value is GameTab {

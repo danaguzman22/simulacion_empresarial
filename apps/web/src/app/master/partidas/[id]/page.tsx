@@ -10,5 +10,5 @@ export default async function GamePage({ params }: { params: Promise<{ id: strin
   const result = await getGameDetail(id);
   if (result.status === "unauthenticated") redirect("/login/master");
   if (result.status === "not-found") notFound();
-  redirect(`/master/partidas/${id}/${defaultGameTab(result.game.status)}`);
+  redirect(`/master/partidas/${id}/${defaultGameTab(result.game.status, result.memberRole)}`);
 }

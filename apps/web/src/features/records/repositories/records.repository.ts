@@ -10,7 +10,8 @@ import type { RecordsSource } from "../domain/record";
 export async function readRecordsSource(gameId: string, actorId: string): Promise<RecordsSource> {
   if (!UUID_PATTERN.test(gameId)) throw new PreparationError("Partida no disponible.");
   return db.transaction(async tx => {
-    const { game } = await access(tx, gameId, actorId, false);
+    // #9: the Observer sees Registros too (staff); everything else of the game is for Master and Co-Master.
+    const { game } = await access(tx, gameId, actorId, false, "staff");
     const campaignId = game.campaignId;
     // Fixed query count: effects and actor/catalogue metadata are fetched in batches.
     const [periods, changes, situations, executions, ruleChanges, roundAudit, starts, lifecycle, ruleNames] = await Promise.all([

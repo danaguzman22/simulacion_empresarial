@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -95,7 +96,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -151,14 +152,13 @@ async function main() {
  await cards.saveCard(gameScope(a.game),master,{id:cardId,revision:0,fields});
  await cards.saveCard(campaignScope(a.campaign),master,{id:baseId,revision:1,fields:{...fields,name:'Direcci?n futura'}});
  data=await cards.readCards(gameScope(a.game),master);assert.equal(data.cards[0].name,'Direcci?n');assert.equal(data.cards[0].secretObjective,fields.secretObjective);
- for(const actor of [co,observer]) {
-  const view=await cards.readCards(gameScope(a.game),actor);assert.equal(view.canEdit,false);assert.equal(view.canReadPrivate,false);
-  assert.equal('secretObjective' in view.cards[0],false);assert.equal('privateInformation' in view.cards[0],false);
-  assert(!JSON.stringify(view).includes('SECRETO-PRUEBA'));assert.equal(view.cards[0].individualObjective,fields.individualObjective);
-  await assert.rejects(cards.saveCard(gameScope(a.game),actor,{id:cardId,revision:1,fields}));
-  await assert.rejects(cards.saveCard(campaignScope(a.campaign),actor,{fields}));
-  await assert.rejects(cards.addCardToGame(a.game,actor,baseId));
- }
+ // #9 (D-52): the Co-Master configures cards and sees their private parts like the Master; the Observer sees no cards.
+ {const view=await cards.readCards(gameScope(a.game),co);assert.equal(view.canEdit,true);assert.equal(view.canReadPrivate,true);
+  assert.equal(view.cards[0].secretObjective,fields.secretObjective);assert.equal(view.cards[0].individualObjective,fields.individualObjective);}
+ await assert.rejects(cards.readCards(gameScope(a.game),observer));await assert.rejects(cards.readCards(campaignScope(a.campaign),observer));
+ await assert.rejects(cards.saveCard(gameScope(a.game),observer,{id:cardId,revision:1,fields}));
+ await assert.rejects(cards.saveCard(campaignScope(a.campaign),observer,{fields}));
+ await assert.rejects(cards.addCardToGame(a.game,observer,baseId));
  const outsider=randomUUID();await sql`insert into auth.users values(${outsider},'outsider@test.test','{}')`;
  await assert.rejects(cards.readCards(gameScope(a.game),outsider));await assert.rejects(cards.readCards(campaignScope(a.campaign),outsider));
  assert.equal((await actions.getCards(gameScope(a.game))).status,'unauthenticated');sessionActor=outsider;
@@ -232,7 +232,9 @@ async function main() {
  // Reuse is actor-wide, not bound to a company or campaign; another actor cannot read it.
  const reusable=await cards.readCards(campaignScope(c),master);assert(reusable.responsibilityCatalogue.some(r=>r.label===custom));
  assert.equal((await cards.readCards(xs,co)).responsibilityCatalogue.length,0);
- await assert.rejects(cards.createResponsibility(xs,co,'Forbidden'));await assert.rejects(cards.createResponsibility(xs,observer,'Forbidden'));
+ // #9: the Co-Master has its own catalogue (reuse is per actor); the Observer cannot create.
+ await cards.createResponsibility(xs,co,'Del Co-Master');assert((await cards.readCards(xs,co)).responsibilityCatalogue.some(r=>r.label==='Del Co-Master'));
+ assert(!(await cards.readCards(xs,master)).responsibilityCatalogue.some(r=>r.label==='Del Co-Master'));await assert.rejects(cards.createResponsibility(xs,observer,'Forbidden'));
  await cards.addCardToGame(x.game,master,xb.id);let xc=(await cards.readCards(gameScope(x.game),master)).cards[0];assert.equal(xc.ana,3);assert.equal(xc.selectedResponsibilities.length,6);
  await cards.saveCard(xs,master,{id:xb.id,revision:0,fields:{...fields,...preset.fields},selectedResponsibilities:[],modifiers:{...preset.modifiers,ana:9}});
  xc=(await cards.readCards(gameScope(x.game),master)).cards[0];assert.equal(xc.ana,3);assert.equal(xc.selectedResponsibilities.length,6);
@@ -264,7 +266,7 @@ async function main() {
  assert.equal((await cards.createModifierDefinition(vs,master,'INNOVACION','inn')).key,customModifier.key);
  await assert.rejects(cards.createModifierDefinition(vs,master,'Otra','INN'));
  await assert.rejects(cards.createModifierDefinition(vs,master,'Builtin conflict','ANA'));
- for(const actor of [co,observer])await assert.rejects(cards.createModifierDefinition(vs,actor,'Forbidden','BAD'));
+ await assert.rejects(cards.createModifierDefinition(vs,observer,'Forbidden','BAD'));
  assert((await cards.readCards(campaignScope(c),master)).modifierCatalogue.some(m=>m.key===customModifier.key));
  const configured={configuredModifiers:[{...customModifier,value:3},{...structureDomain.builtInModifiers[0],value:0}],
   abilities:[{name:'A3 test',type:'support',description:'Ayuda a otro departamento.',condition:'Con propuesta.',useLimit:1,useScope:'game'},{name:'Pasiva test',type:'passive',description:'Protege mejora.',condition:'CD 11',useLimit:null,useScope:null}],
@@ -273,13 +275,14 @@ async function main() {
  await cards.saveCard(vs,master,{fields,structure:configured});const vb=(await cards.readCards(vs,master)).cards[0];
  await cards.addCardToGame(v.game,master,vb.id);const vc=(await cards.readCards(gameScope(v.game),master)).cards[0];
  assert.equal(vc.configuredModifiers[0].value,3);assert.equal(vc.abilities.length,2);assert.equal(vc.weaknesses.length,2);assert.equal(vc.restrictions.length,2);
- for(const actor of [co,observer])for(const scope of [vs,gameScope(v.game)]) {
-  const data=await cards.readCards(scope,actor);assert.equal(data.cards[0].restrictions.length,1);
-  assert(!JSON.stringify(data).includes('PRIVATE_'));assert(!JSON.stringify(data).includes('SECRETO-PRUEBA'));
-  sessionActor=actor;const markup=render(await RoleCards({scope}));assert(!markup.includes('PRIVATE_'));assert(!markup.includes('SECRETO-PRUEBA'));
-  // #78: only whoever can edit cards opens a card's own screen; Co-Master and Observer get "not found".
+ // #9 (D-52): the Co-Master sees the private restrictions like the Master; the Observer gets no cards at all.
+ for(const scope of [vs,gameScope(v.game)]){const data=await cards.readCards(scope,co);assert.equal(data.cards[0].restrictions.length,2);assert(JSON.stringify(data).includes('PRIVATE_'));}
+ for(const scope of [vs,gameScope(v.game)]) {
+  await assert.rejects(cards.readCards(scope,observer));
+  sessionActor=observer;await assert.rejects(RoleCards({scope}),/not-found/);
+  // #78: only whoever can edit cards opens a card's own screen; the Observer gets "not found".
   await assert.rejects(loadCardEditor(scope,scope.kind==='game'?vc.id:vb.id),/not-found/);
-  await assert.rejects(cards.saveCard(scope,actor,{id:scope.kind==='game'?vc.id:vb.id,revision:0,fields,structure:configured}));
+  await assert.rejects(cards.saveCard(scope,observer,{id:scope.kind==='game'?vc.id:vb.id,revision:0,fields,structure:configured}));
  }
  sessionActor=null;
  for(const bad of [
@@ -332,7 +335,7 @@ async function main() {
  const zg=()=>cards.readCards(gameScope(z.game),master);
  assert.deepEqual(byName((await zg()).cards),expected,'base -> game copies the archetype');
  assert.equal((await sql`select archetype from game_role_cards where game_id=${z.game} and name=${castorPreset.fields.name}`)[0].archetype,'castor');
- for(const actor of [co,observer])assert.deepEqual(byName((await cards.readCards(gameScope(z.game),actor)).cards),expected,'every staff role sees the archetype');
+ assert.deepEqual(byName((await cards.readCards(gameScope(z.game),co)).cards),expected,'the Co-Master sees the archetype');await assert.rejects(cards.readCards(gameScope(z.game),observer));
  // In preparation the game copy can change its archetype independently of the base.
  const zc=(await zg()).cards.find(c=>c.name===castorPreset.fields.name);
  await cards.saveCard(gameScope(z.game),master,{id:zc.id,revision:zc.revision,fields:{...fields,...castorPreset.fields},archetype:'buho'});
@@ -380,7 +383,7 @@ async function main() {
  await assert.rejects(cards.addCampaignCardsToGame(y.game,master,[foreign]),/Ficha base no disponible/);
  for(const bad of [[],'x',['not-a-uuid'],null])await assert.rejects(cards.addCampaignCardsToGame(y.game,master,bad));
  await cards.saveCard(ys,master,{fields:{...fields,name:'Base cuatro'}});const fourth=(await cards.readCards(ys,master)).cards.find(c=>c.name==='Base cuatro').id;
- for(const actor of [co,observer])await assert.rejects(cards.addCampaignCardsToGame(y.game,actor,[fourth]));
+ await assert.rejects(cards.addCampaignCardsToGame(y.game,observer,[fourth]));
  // Never in a started game: the server refuses and the database too.
  await startGame(y.game);
  await assert.rejects(cards.addCampaignCardsToGame(y.game,master,[fourth]),/preparación/);
