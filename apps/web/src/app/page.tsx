@@ -4,7 +4,7 @@ import { Activity, ArrowRight, Gauge, Users } from "lucide-react";
 import { dark } from "@/components/shared/dark-theme";
 import { signupEnabled } from "@/features/auth/domain/signup";
 import { isTeacherAccount } from "@/features/auth/repositories/teacher-access.repository";
-import { continueHref, doors, showDoors, signupOption } from "@/features/home/domain/home";
+import { continueHref, doors, sessionLinks, showDoors, signupOption } from "@/features/home/domain/home";
 import styles from "@/features/home/components/home.module.css";
 import { getSession } from "@/features/session/application/get-session";
 import { signOut } from "@/features/session/application/session-actions";
@@ -26,7 +26,7 @@ const steps = [
 
 // #129: the home page in the dark neutral theme. Hero with the night-office image as background and the NEXUS
 // logotype; "Ingresar" opens the two doors (D-31); "Registrarse" only with the sign-up open, otherwise "Acceso por
-// invitación" (D-51); with a session, "Ya estás como…" with Continuar and Cerrar sesión (D-40).
+// invitación" (D-51). With a session there is no presentation: a short welcome with "Ir a mi panel" and Cerrar sesión (D-40).
 export default async function Home({ searchParams }: { searchParams: Promise<{ ingresar?: string }> }) {
   const session = await getSession();
   // #72: with a session, the home page says who is here instead of showing the doors as if nobody were.
@@ -42,16 +42,38 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
   // On the phone the header keeps only "Ingresar"; the invitation line is under the big button.
   const headerOutline = `${outline} hidden min-h-11 px-4 text-sm sm:inline-flex`;
 
+  const logo = <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>;
+
+  if (session) return <div className={`flex min-h-svh flex-col font-sans ${dark.page}`}>
+    <header className="border-b border-[#2F3D4C]"><div className="mx-auto flex max-w-6xl items-center px-4 py-3">{logo}</div></header>
+    <main className={styles.welcome}>
+      <div className={styles.welcomeImage} aria-hidden>
+        <Image src="/portada/oficina-noche.webp" alt="" fill sizes="100vw" loading="eager" fetchPriority="low" />
+        <div className={styles.welcomeShade} />
+      </div>
+      <div className={styles.welcomeContent}>
+        <h1><Image src="/portada/nexus-logotipo-claro.webp" alt="NEXUS" width={1036} height={278} preload fetchPriority="high" className={styles.welcomeLogo} /></h1>
+        <p className="mt-8 text-[clamp(1.375rem,3.5vw,1.875rem)] font-extrabold leading-tight [overflow-wrap:anywhere]">Ya ingresaste como {session.name}</p>
+        <p className={`mt-2 text-base ${dark.soft}`}>{label}</p>
+        <div className="mx-auto mt-8 flex max-w-xs flex-col gap-3">
+          <Link href={continueHref(panel)} className={`${button} min-h-14 px-8 text-lg`}>Ir a mi panel <ArrowRight aria-hidden className="h-5 w-5" /></Link>
+          <form action={signOut}><button className={`${outline} inline-flex min-h-12 w-full bg-[#121A24]/40`}>Cerrar sesión</button></form>
+        </div>
+        {sessionLinks(panel, session.nexusAdmin).map(link => <Link key={link.href} href={link.href} className={`mt-4 block text-sm font-semibold text-[#7DD3FC] hover:underline ${dark.focus}`}>{link.label}</Link>)}
+      </div>
+    </main>
+  </div>;
+
   return <div className={`min-h-screen font-sans ${dark.page}`}>
     <header className="border-b border-[#2F3D4C]">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-        <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>
-        {!session && <nav aria-label="Acceso" className="flex items-center gap-2">
+        {logo}
+        <nav aria-label="Acceso" className="flex items-center gap-2">
           {signup.kind === "register"
             ? <Link href={signup.href} className={headerOutline}>{signup.label}</Link>
             : <a href="#invitacion" title={signup.note} className={headerOutline}>{signup.label}</a>}
           <Link href={enter} className={`${button} min-h-11 px-5 text-sm`}>Ingresar</Link>
-        </nav>}
+        </nav>
       </div>
     </header>
 
@@ -70,21 +92,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
               <Image src="/portada/nexus-logotipo-claro.webp" alt="NEXUS" width={1036} height={278} preload fetchPriority="high" className={styles.logo} />
             </h1>
             <p className={`mt-6 text-base leading-7 ${dark.soft}`}>Tu equipo es un departamento de una empresa: Dirección, Finanzas, Operaciones o Comercial. Cada ronda deciden con el reloj en contra, ven cómo se mueven los fondos, el inventario y el lead time, y el Master conduce la partida con situaciones que cambian el juego.</p>
-            {session
-              ? <div className={`${dark.card} mt-7 max-w-md p-5`}>
-                  <p className={`text-sm ${dark.muted}`}>Ya estás como</p>
-                  <p className="mt-1 text-xl font-extrabold">{session.name} <span className={`text-base font-semibold ${dark.muted}`}>({label})</span></p>
-                  <div className="mt-4 grid grid-cols-2 gap-3">
-                    <Link href={continueHref(panel)} className={`${button} min-h-12`}>Continuar</Link>
-                    <form action={signOut}><button className={`${outline} inline-flex min-h-12 w-full`}>Cerrar sesión</button></form>
-                  </div>
-                  {panel && <Link href="/alumno" className="mt-4 inline-block text-sm font-semibold text-[#7DD3FC] hover:underline">Entrar como participante</Link>}
-                  {session.nexusAdmin && <Link href="/nexus" className="mt-2 block text-sm font-semibold text-[#7DD3FC] hover:underline">Administración de NEXUS</Link>}
-                </div>
-              : <Link href={enter} className={`${button} mt-7 min-h-14 px-8 text-lg`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>}
-            {!session && (signup.kind === "invitation"
+            <Link href={enter} className={`${button} mt-7 min-h-14 px-8 text-lg`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
+            {signup.kind === "invitation"
               ? <p id="invitacion" className={`mt-4 max-w-md text-sm ${dark.muted}`}><b className="text-[#E6EDF3]">Acceso por invitación.</b> {signup.note}</p>
-              : <p className={`mt-4 text-sm ${dark.muted}`}>¿No tenés cuenta? <Link href={signup.href} className="font-bold text-[#7DD3FC] hover:underline">Registrate</Link></p>)}
+              : <p className={`mt-4 text-sm ${dark.muted}`}>¿No tenés cuenta? <Link href={signup.href} className="font-bold text-[#7DD3FC] hover:underline">Registrate</Link></p>}
           </div>
         </div>
       </section>
@@ -124,7 +135,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         <div className="relative overflow-hidden rounded-3xl border border-[#2F3D4C] bg-[linear-gradient(120deg,#0E3A5C_0%,#202B38_60%)] p-8 md:flex md:items-center md:justify-between md:p-10">
           <div aria-hidden className={`pointer-events-none absolute inset-0 ${styles.stripes}`} />
           <div className="relative"><p className="text-2xl font-extrabold md:text-3xl">¿Estás listo para el desafío?</p><p className={`mt-2 text-sm ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución.</p></div>
-          <Link href={session ? continueHref(panel) : enter} className={`${button} relative mt-5 min-h-14 px-8 text-lg md:mt-0`}>{session ? "Continuar" : "Ingresar"} <ArrowRight aria-hidden className="h-5 w-5" /></Link>
+          <Link href={enter} className={`${button} relative mt-5 min-h-14 px-8 text-lg md:mt-0`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
         </div>
       </section>
     </main>

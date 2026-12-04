@@ -23,3 +23,12 @@ export function showDoors(value: unknown) {
 export function continueHref(panel: boolean) {
   return panel ? "/master" : "/alumno";
 }
+
+// With a session the home page is a short welcome. The discreet extra links appear only when they apply: the
+// participant's area for staff (the Panel is their main door) and NEXUS administration for its admins.
+export function sessionLinks(panel: boolean, nexusAdmin: boolean) {
+  return [
+    ...(panel ? [{ label: "Entrar como participante", href: "/alumno" }] : []),
+    ...(nexusAdmin ? [{ label: "Administración de NEXUS", href: "/nexus" }] : []),
+  ];
+}

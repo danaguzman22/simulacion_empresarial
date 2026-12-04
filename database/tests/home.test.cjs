@@ -11,4 +11,9 @@ const closed=m.signupOption(false);assert.equal(closed.kind,'invitation');assert
 assert.equal(m.showDoors('1'),true);for(const v of [undefined,'',null,'0','true',['1']])assert.equal(m.showDoors(v),false);
 // "Continuar" for someone signed in: the Panel for staff, otherwise the participant's area (D-40).
 assert.equal(m.continueHref(true),'/master');assert.equal(m.continueHref(false),'/alumno');
-console.log('PASS home: two doors, sign-up or invitation, doors only with ?ingresar=1, continue by role');
+// The welcome with a session shows the extra links only when they apply.
+assert.deepEqual(plain(m.sessionLinks(false,false)),[]);
+assert.deepEqual(plain(m.sessionLinks(true,false)),[{label:'Entrar como participante',href:'/alumno'}]);
+assert.deepEqual(plain(m.sessionLinks(false,true)),[{label:'Administración de NEXUS',href:'/nexus'}]);
+assert.deepEqual(plain(m.sessionLinks(true,true).map(l=>l.href)),['/alumno','/nexus']);
+console.log('PASS home: two doors, sign-up or invitation, doors only with ?ingresar=1, continue by role, welcome links');
