@@ -1,5 +1,5 @@
 import { allPeriodsCompleted } from "@/features/rounds/domain/round";
-export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game";
+export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game" | "ability";
 export type RecordEffect = {
   name: string;
   before: string;
@@ -42,6 +42,8 @@ export type RecordsSource = {
   roundChanges: Array<Audit & { roundId: string; operation: string; details: unknown }>;
   starts: Array<Audit & { details: unknown }>;
   lifecycle: Array<Audit & { operationId: string; operation: string; details: unknown }>;
+  // #23: ability uses (also undone ones and the ones a Reset discarded).
+  abilityUses?: Array<{ id: string; actorId: string; roundId: string; department: string; ability: string; periodLabel: string; roundSequence: number; usedAt: Stamp; undoneAt: Stamp | null; undoneBy: string | null; discardedAt: Stamp | null }>;
 };
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -148,6 +150,14 @@ export function composeRecords(data: RecordsSource): RecordsData {
     const states = object(row.details).discardedStates;
     if (Array.isArray(states)) for (const state of states) { const id = string(object(state).id); if (id) resetByInitial.set(id, row.operationId); }
   }
+  // #23: each use, and its undo as a separate event (the use stays, marked as undone). Discarded by a Reset: kept as history.
+  for (const u of data.abilityUses ?? []) {
+    const label = `${u.periodLabel} ${u.roundSequence}`, discarded = u.discardedAt ? "reset" : null;
+    events.push({ ...base(`ability:${u.id}`, "ability", u.usedAt, "Uso de habilidad"), periodId: period(u.roundId), actor: actor(u.actorId), discardedByResetId: discarded,
+      title: `${u.department || "Un departamento"} usó ${u.ability}`, description: u.undoneAt ? `${label} · Deshecho después por el Master o el Co-Master.` : label });
+    if (u.undoneAt) events.push({ ...base(`ability-undo:${u.id}`, "ability", u.undoneAt, "Uso de habilidad deshecho"), periodId: period(u.roundId), actor: actor(u.undoneBy), discardedByResetId: discarded,
+      title: `Uso deshecho: ${u.department || "Un departamento"} · ${u.ability}`, description: `El uso de ${label} vuelve a estar disponible y salió del muro.` });
+  }
   for (const row of data.starts) events.push({ ...base(`start:${row.id}`, "game", row.createdAt, "Inicio registrado en preparación"), title: "Partida iniciada", actor: actor(row.actorId),
     description: "Se confirmó el inicio de la simulación.", discardedByResetId: resetByInitial.get(string(object(row.details).initialStateSetId) ?? "") ?? null,
   });
@@ -173,7 +183,7 @@ export function composeRecords(data: RecordsSource): RecordsData {
   }
   // Stable IDs break any remaining ties. A derived evaluation milestone follows
   // its close event even though both intentionally have the same timestamp.
-  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, rule_change: 50, rule: 60, round: 70, game: 90 };
+  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, ability: 45, rule_change: 50, rule: 60, round: 70, game: 90 };
   const rank = (e: RecordEvent) => e.id.startsWith("start:") ? 0 : e.id.startsWith("evaluation:") ? 80 : tiePriorities.get(e.id) ?? ranks[e.kind];
   events.sort((a, b) => compare(a.occurredAt, b.occurredAt) || rank(a) - rank(b) || compare(a.id, b.id));
   return { periods, events, hasResets: data.lifecycle.some(l => l.operation === "reset") };

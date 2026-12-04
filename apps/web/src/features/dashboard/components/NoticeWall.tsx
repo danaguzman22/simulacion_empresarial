@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Megaphone, SlidersHorizontal, Workflow, Zap, type LucideIcon } from "lucide-react";
+import { Megaphone, SlidersHorizontal, Sparkles, Workflow, Zap, type LucideIcon } from "lucide-react";
 import { wallKindLabels, type WallItem, type WallKind } from "../domain/wall";
 import { DashboardPanel } from "./DashboardPanel";
 
-const icons: Record<WallKind, LucideIcon> = { notice: Megaphone, situation: Zap, rule: Workflow, master_change: SlidersHorizontal };
+const icons: Record<WallKind, LucideIcon> = { notice: Megaphone, situation: Zap, rule: Workflow, master_change: SlidersHorizontal, ability: Sparkles };
 const time = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
 
 // Notice wall (#35): newest first, each notice marked with its period, filterable by period.

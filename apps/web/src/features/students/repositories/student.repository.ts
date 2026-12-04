@@ -5,6 +5,8 @@ import { db } from "@/db";
 import { gameCardAssignments as assignments, gameRoleCards as cards, games, campaigns, companies, profiles, cardSecretReveals, rounds } from "@/db/schema";
 import { canReadAssignedCard } from "../domain/assignment";
 import { resolveArchetype } from "@/features/cards/domain/archetype";
+import { abilityStates } from "@/features/abilities/domain/ability-use";
+import { currentRoundId, readCardAbilityUses } from "@/features/abilities/repositories/ability-use.repository";
 
 // institutionId (#72): the active institution of the portal; null means "no active membership" (nothing
 // listed). Without it, every institution the person can access. It only narrows the list: access is
@@ -58,7 +60,9 @@ export async function readAssignedCard(gameId: string, actorId: string) {
       .from(rounds).where(and(eq(rounds.gameId, gameId), eq(rounds.campaignId, assignment.campaignId), inArray(rounds.status, ["active", "paused"])));
     const time = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
     const clock = { serverNow: new Date(time[0].now).toISOString(), period: round ? { label: `${assignment.periodLabel ?? "Ronda"} ${round.sequence}`, name: round.name, status: round.status, endsAt: round.endsAt?.toISOString() ?? null, remainingMs: round.remainingMs } : null };
+    // #23: the department's uses of each ability (shared quota), and whether a period is running to use them.
+    const abilities = abilityStates(card.abilities, await readCardAbilityUses(tx, card.id), assignment.status === "active" ? await currentRoundId(tx, gameId) : null);
     // #106: archetype deduced on read for cards created before 0035 (same rule as the Master screens).
-    return { reveal, clock, game: { id: gameId, name: assignment.name, status: assignment.status }, card: { ...card, archetype: resolveArchetype(card.archetype, card.visualIdentity) }, teammates };
+    return { reveal, clock, abilities, game: { id: gameId, name: assignment.name, status: assignment.status }, card: { ...card, archetype: resolveArchetype(card.archetype, card.visualIdentity) }, teammates };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

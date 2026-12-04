@@ -4,24 +4,28 @@
 // New kinds (ability use M-3, group decisions, dice rolls, transcriptions X.6) are added to WallKind and to
 // buildWall; the panel already renders any kind with its own label.
 import { pointFor, type KpiDefinition, type StoredValue } from "./kpi-series";
+import { abilityWallTitle } from "@/features/abilities/domain/ability-use";
 
-export type WallKind = "notice" | "situation" | "rule" | "master_change";
+export type WallKind = "notice" | "situation" | "rule" | "master_change" | "ability";
 export const wallKindLabels: Record<WallKind, string> = {
   notice: "Aviso del Master",
   situation: "Situación",
   rule: "Regla automática",
   master_change: "Cambio del Master",
+  ability: "Habilidad",
 };
 export type WallEffect = { kpi: string; before: string; after: string };
 export type WallItem = { id: string; kind: WallKind; periodId: string; periodLabel: string; at: string; title: string; body: string | null; effects: WallEffect[] };
 
 export type WallSituation = { id: string; roundId: string; title: string; description: string; effectCount: number; publishedAt: string };
 export type WallRuleExecution = { id: string; roundId: string; name: string; displayMessage: string; executedAt: string };
+// #23 (M-3): a department used an ability. Only uses that were not undone and not discarded reach the wall.
+export type WallAbilityUse = { id: string; roundId: string; emoji: string; department: string; ability: string; periodLabel: string; roundSequence: number; usedAt: string };
 export type WallChange = { id: string; source: string; roundId: string; kpiDefinitionId: string; situationId: string | null; ruleExecutionId: string | null; before: StoredValue; after: StoredValue; createdAt: string };
 
 export function buildWall(input: {
   definitions: KpiDefinition[]; periods: Array<{ id: string; sequence: number }>; periodLabel: string;
-  situations: WallSituation[]; ruleExecutions: WallRuleExecution[]; changes: WallChange[];
+  situations: WallSituation[]; ruleExecutions: WallRuleExecution[]; changes: WallChange[]; abilityUses?: WallAbilityUse[];
 }): WallItem[] {
   const periodName = (id: string) => { const p = input.periods.find(x => x.id === id); return p ? `${input.periodLabel} ${p.sequence}` : input.periodLabel; };
   const effect = (c: WallChange): WallEffect | null => {
@@ -40,6 +44,9 @@ export function buildWall(input: {
       return e ? [{ id: `manual:${c.id}`, kind: "master_change" as WallKind, periodId: c.roundId, periodLabel: periodName(c.roundId), at: c.createdAt,
         title: `El Master ajustó ${e.kpi}`, body: null, effects: [e] }] : [];
     }),
+    // "<emoji> <Departamento> usó <Habilidad> · <Período>": no description, no remaining uses, no secret.
+    ...(input.abilityUses ?? []).map(u => ({ id: `ability:${u.id}`, kind: "ability" as WallKind, periodId: u.roundId, periodLabel: `${u.periodLabel} ${u.roundSequence}`, at: u.usedAt,
+      title: abilityWallTitle({ emoji: u.emoji, department: u.department, ability: u.ability, periodLabel: u.periodLabel, roundSequence: u.roundSequence }), body: null, effects: [] })),
   ];
   // Newest first; ties keep a stable order.
   return items.sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
