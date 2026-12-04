@@ -136,5 +136,14 @@ async function main() {
  await module('institutions/repositories/institution.repository').changeInstitutionMember(masterA,A,removed.id,removed.revision,'revoke');
  assert.deepEqual(plain(await session.readAreaAccess(revokedPlayer)),{participant:false,panel:false},'revoked: the old card does not count');
  console.log('PASS Ir a: Mis partidas only with a card, Panel for teachers and campaign staff, nothing from a revoked institution');
+ // Pilot front (Cuenta): each person changes only the name of their own profile (the id comes from the session).
+ assert.equal(await session.updateOwnDisplayName(person,'Persona Corregida'),'Persona Corregida');
+ assert.equal(await session.readProfileName(person),'Persona Corregida');assert.notEqual(await session.readProfileName(masterA),'Persona Corregida');
+ sessionActor=person;const profileActions=load(base+'/src/features/session/application/profile-actions.ts');
+ const form=v=>({get:k=>k==='displayName'?v:null});
+ assert.match((await profileActions.changeDisplayName({},form('  Nombre   Nuevo '))).success,/Nombre Nuevo/);assert.equal(await session.readProfileName(person),'Nombre Nuevo');
+ assert.match((await profileActions.changeDisplayName({},form('x'))).error,/entre 2 y 80/);
+ sessionActor=null;assert.match((await profileActions.changeDisplayName({},form('Otro Nombre'))).error,/sesión/);
+ console.log('PASS Cuenta: the name is changed only on the session own profile, cleaned and validated');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>sql.end());

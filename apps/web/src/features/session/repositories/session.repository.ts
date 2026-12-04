@@ -13,6 +13,12 @@ export async function readActiveMemberships(actor: string): Promise<Membership[]
     .orderBy(asc(institutions.name), asc(institutions.id));
 }
 
+// Cuenta: the person changes how their own name is shown (only their own profile: the id is the session's).
+export async function updateOwnDisplayName(actor: string, name: string) {
+  const [row] = await db.update(profiles).set({ displayName: name }).where(eq(profiles.id, actor)).returning({ name: profiles.displayName });
+  return row?.name ?? null;
+}
+
 export async function readProfileName(actor: string) {
   const [profile] = await db.select({ name: profiles.displayName }).from(profiles).where(eq(profiles.id, actor));
   return profile?.name ?? null;

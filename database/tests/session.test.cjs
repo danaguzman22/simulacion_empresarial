@@ -69,5 +69,10 @@ const form=entries=>new Map(Object.entries(entries));
  actor='actor';jar.set('nexus-institution',{value:B.id});log.length=0;
  await assert.rejects(actions.signOut(),/redirect:\/$/);
  assert.deepEqual(log,[['signOut'],['delete','nexus-institution']]);
+ // Pilot front (Cuenta): the name as it is shown, cleaned and limited.
+ assert.equal(domain.cleanDisplayName('  Lucía   Paz '),'Lucía Paz');assert.equal(domain.cleanDisplayName('Ana'),'Ana');
+ for(const bad of ['', ' a ', 'x'.repeat(81), 'Ana\u0000Paz', 'Ana\u0007Paz', null, 42])assert.equal(domain.cleanDisplayName(bad),null,JSON.stringify(bad));
+ assert.equal(domain.cleanDisplayName('José'),'José','NFC');
+ console.log('PASS display name: trimmed, single spaces, 2 to 80 characters, no control characters');
  console.log('PASS session actions: validated id only, httpOnly + SameSite=Lax, no redirect to given URLs, sign-out clears the choice');
 })().catch(e=>{console.error(e);process.exitCode=1;});
