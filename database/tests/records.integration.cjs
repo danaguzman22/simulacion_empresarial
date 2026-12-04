@@ -100,7 +100,7 @@ async function main() {
  await update(a.cash,'130000');await update(a.inventory,'low');
  async function publish(title,effects){const [current]=await sql`select revision from game_state_sets where game_id=${a.game} and phase='current'`;await situations.publishSituation(master,{gameId:a.game,operationId:randomUUID(),expectedRevision:current.revision,title,description:'Una decisión de la simulación.',visibility:'display',effects});}
  await publish('Aviso informativo',[]);await publish('Nuevo socio',[{kpiId:a.cash,amount:'100000'},{kpiId:lead,amount:'-1'}]);
- queryCount=0;const source=await readRecordsSource(a.game,master);assert(queryCount<=15,'batch reads must not grow per event');const records=composeRecords(source);
+ queryCount=0;const source=await readRecordsSource(a.game,master);assert(queryCount<=17,'batch reads must not grow per event (#23 ability uses and #95 campaign roles add one fixed query each)');const records=composeRecords(source);
  assert.equal(records.events.filter(e=>e.kind==='manual').length,2);assert.equal(records.events.filter(e=>e.kind==='situation').length,2);
  const numeric=records.events.find(e=>e.kind==='manual'&&e.effects[0].name==='Fondos');assert.equal(numeric.effects[0].before,'128.135 ARS');assert.equal(numeric.effects[0].after,'130.000 ARS');assert.equal(numeric.effects[0].variation,'+1.865 ARS');
  const ordinal=records.events.find(e=>e.kind==='manual'&&e.effects[0].name==='Inventario');assert.equal(ordinal.effects[0].before,'Medio');assert.equal(ordinal.effects[0].after,'Bajo');assert.equal(ordinal.effects[0].variation,null);

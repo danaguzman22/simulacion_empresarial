@@ -281,6 +281,13 @@
       "when": 1796363492532,
       "tag": "0039_card_ability_uses",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796370416150,
+      "tag": "0040_kpi_adjustments",
+      "breakpoints": true
     }
   ]
 }

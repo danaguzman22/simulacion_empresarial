@@ -67,6 +67,7 @@ async function main() {
  // #107: the app records a game's creation (0037), so it is applied before the first game of this suite.
  await migrate('0037_game_create_audit.sql');
  await migrate('0039_card_ability_uses.sql');/* #23: the app reads ability uses (0039) */
+ await migrate('0040_kpi_adjustments.sql');/* #95: the app records how a KPI was adjusted (0040) */
  assert.equal((await sql`select secret_reveal_limit from game_role_cards where id=${oldCard}`)[0].secret_reveal_limit,null);
  console.log('PASS upgrade 0030 -> 0031 preserves every existing card field and revision; no retrospective configuration');
  const module=name=>load(base+'/src/features/'+name+'.ts');
