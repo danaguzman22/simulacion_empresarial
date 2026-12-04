@@ -2,8 +2,8 @@
 import { useActionState, useState } from "react";
 import { studentAuth } from "../application/student-auth";
 // #116: without sign-up (signupOpen false) only the login is shown.
-export function StudentLoginForm({ signupOpen = true }: { signupOpen?: boolean }) {
-  const [register, setRegister] = useState(false);
+export function StudentLoginForm({ signupOpen = true, startInSignup = false }: { signupOpen?: boolean; startInSignup?: boolean }) {
+  const [register, setRegister] = useState(signupOpen && startInSignup);
   const [state, action, pending] = useActionState(studentAuth, { message: "" });
   return <div><h1 className="text-3xl font-black">{register ? "Crear cuenta de NEXUS" : "Ingresar a NEXUS"}</h1>
     <form action={action} className="mt-6 space-y-4"><input type="hidden" name="operation" value={register ? "register" : "login"} />
