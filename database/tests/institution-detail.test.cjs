@@ -7,6 +7,7 @@ vm.runInNewContext(code,{exports:mod,require(name){
  if(name==='./InstitutionForm')return {InstitutionForm:function InstitutionForm(){}};
  if(name==='@/components/shared/Breadcrumbs')return {Breadcrumbs:function Breadcrumbs(){}};
  if(name==='@/features/nexus/components/InstitutionDetails')return {ContactList:function ContactList(){}};
+ if(name==='@/features/nexus/domain/format'){const m={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(base+'/src/features/nexus/domain/format.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:m});return m;}
  return web(name);
 }});
 function text(node){
@@ -32,4 +33,7 @@ assert.deepEqual(linkForms(pending).map(f=>f.props.entityId),['c1','c2'],'one li
 assert.match(text(pending),/primero aprobá acá a todas las personas que ya participan/);
 const member=mod.InstitutionDetail({data:data({canManage:false,legacyCompanies:[{id:'c1',name:'nexus'}]})});
 assert.ok(!headings(member).some(h=>h.includes('pendientes de vinculación')),'non-admins never see the section');
-console.log('PASS: pending-link section hidden when empty and for non-admins; shown with one link form per company; explanation rendered.');
+// #136: a pending request shows its time in Argentine 24 h format (20:45 UTC = 17:45 in Argentina).
+const request=mod.InstitutionDetail({data:data({requests:[{id:'r1',name:'Ana',email:'ana@test.test',message:'',requested_at:'2026-12-04T20:45:00Z'}]})});
+assert.match(text(request),/4\/12\/26,? 17:45/,'24 h time');assert.doesNotMatch(text(request),/05:45|p\. ?m\./);
+console.log('PASS: pending-link section hidden when empty and for non-admins; shown with one link form per company; explanation rendered; request times in 24 h.');
