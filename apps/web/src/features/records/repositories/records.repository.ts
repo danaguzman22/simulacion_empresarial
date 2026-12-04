@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { gameKpiChanges, gameLifecycleChanges, gamePreparationChanges, gameRuleChanges, gameRuleExecutions, gameRules, gameSituations, gameStateSets, kpiDefinitions, profiles, roundChanges, rounds } from "@/db/schema";
+import { gameKpiChanges, gameLifecycleChanges, gamePreparationChanges, gameRuleChanges, gameRuleExecutions, gameRules, gameSituations, gameStateSets, kpiDefinitions, profiles, roundChanges, rounds, cardAbilityUses, gameRoleCards } from "@/db/schema";
 import { access } from "@/features/preparation/repositories/preparation.repository";
 import { PreparationError, UUID_PATTERN } from "@/features/preparation/domain/preparation";
 import type { RecordsSource } from "../domain/record";
@@ -27,12 +27,18 @@ export async function readRecordsSource(gameId: string, actorId: string): Promis
       tx.select({ id: gameLifecycleChanges.id, actorId: gameLifecycleChanges.actorId, createdAt: gameLifecycleChanges.createdAt, operationId: gameLifecycleChanges.operationId, operation: gameLifecycleChanges.operation, details: gameLifecycleChanges.details }).from(gameLifecycleChanges).where(and(eq(gameLifecycleChanges.gameId, gameId), eq(gameLifecycleChanges.campaignId, campaignId))),
       tx.select({ id: gameRules.id, name: gameRules.name }).from(gameRules).where(and(eq(gameRules.gameId, gameId), eq(gameRules.campaignId, campaignId))),
     ]);
-    const actorIds = [...new Set([...changes, ...situations, ...ruleChanges, ...roundAudit, ...starts, ...lifecycle].map(row => row.actorId).filter((id): id is string => id !== null))];
+    // #23: ability uses with the department of the card (public card data only), also undone and discarded ones.
+    const abilityUses = await tx.select({ id: cardAbilityUses.id, actorId: cardAbilityUses.actorId, roundId: cardAbilityUses.roundId, department: gameRoleCards.department,
+      ability: cardAbilityUses.abilityName, periodLabel: cardAbilityUses.periodLabel, roundSequence: cardAbilityUses.roundSequence, usedAt: cardAbilityUses.usedAt,
+      undoneAt: cardAbilityUses.undoneAt, undoneBy: cardAbilityUses.undoneBy, discardedAt: cardAbilityUses.discardedAt })
+      .from(cardAbilityUses).innerJoin(gameRoleCards, and(eq(gameRoleCards.id, cardAbilityUses.cardId), eq(gameRoleCards.gameId, cardAbilityUses.gameId), eq(gameRoleCards.campaignId, cardAbilityUses.campaignId)))
+      .where(and(eq(cardAbilityUses.gameId, gameId), eq(cardAbilityUses.campaignId, campaignId)));
+    const actorIds = [...new Set([...changes, ...situations, ...ruleChanges, ...roundAudit, ...starts, ...lifecycle, ...abilityUses, ...abilityUses.map(u => ({ actorId: u.undoneBy }))].map(row => row.actorId).filter((id): id is string => id !== null))];
     const definitionIds = [...new Set([...changes, ...ruleChanges].map(row => row.kpiDefinitionId))];
     const [actors, definitions] = await Promise.all([
       actorIds.length ? tx.select({ id: profiles.id, displayName: profiles.displayName }).from(profiles).where(inArray(profiles.id, actorIds)) : [],
       definitionIds.length ? tx.select({ id: kpiDefinitions.id, name: kpiDefinitions.name, unit: kpiDefinitions.unit }).from(kpiDefinitions).where(and(eq(kpiDefinitions.campaignId, campaignId), inArray(kpiDefinitions.id, definitionIds))) : [],
     ]);
-    return { periodLabel: game.periodLabel ?? "Período", status: game.status, periods, actors, definitions, rules: ruleNames, changes, situations, executions, ruleChanges, roundChanges: roundAudit, starts, lifecycle };
+    return { periodLabel: game.periodLabel ?? "Período", status: game.status, periods, actors, definitions, rules: ruleNames, changes, situations, executions, ruleChanges, roundChanges: roundAudit, starts, lifecycle, abilityUses };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

@@ -9,7 +9,7 @@ import { createSuccessorGame } from "./create-successor.repository";
 import { gameSituations } from "@/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
+import { cardAbilityUses, campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
 import { access, hash, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { confirmNameMatches } from "@/components/shared/confirm-name";
 
@@ -100,6 +100,8 @@ export async function resetGame(actorId: string, input: { gameId: string; operat
     await lifecycleAudit(tx, actorId, { operationId: input.operationId, gameId: game.id, campaignId: game.campaignId, operation: "reset", details: { sourceStateSetId: sourceId, mode: sourceId ? "inherited" : "editable", discardedStates: discarded, discardedValues, configuration } });
     await lifecycleContext(tx, game.id, "reset");
     await tx.update(cardSecretReveals).set({ discardedAt: sql`clock_timestamp()` }).where(and(eq(cardSecretReveals.gameId, game.id), sql`${cardSecretReveals.discardedAt} is null`));
+    // #23: the ability uses are discarded too (kept as history; the department gets its uses back).
+    await tx.update(cardAbilityUses).set({ discardedAt: sql`clock_timestamp()` }).where(and(eq(cardAbilityUses.gameId, game.id), sql`${cardAbilityUses.discardedAt} is null`));
     await resetGoals(tx, game.id, actorId);
     await tx.delete(gameKpiChanges).where(eq(gameKpiChanges.gameId, game.id));
     await tx.delete(gameRuleExecutions).where(eq(gameRuleExecutions.gameId,game.id));

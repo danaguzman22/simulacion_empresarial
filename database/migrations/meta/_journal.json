@@ -274,6 +274,13 @@
       "when": 1796343146358,
       "tag": "0038_campaign_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796363492532,
+      "tag": "0039_card_ability_uses",
+      "breakpoints": true
     }
   ]
 }
