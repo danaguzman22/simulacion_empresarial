@@ -13,7 +13,7 @@ export function DashboardClock({ data, now }: { data: DashboardData; now: number
   const remaining = remainingMilliseconds(period, now), expired = period.status === "active" && remaining <= 0;
   return <div className="text-right">
     <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-slate-500">{data.periodLabel} {period.sequence}{period.name ? ` · ${period.name}` : ""}</p>
-    <p role="timer" aria-label="Tiempo restante del período" className="font-mono text-4xl font-bold tabular-nums text-[#0b3159] 2xl:text-5xl">{format(remaining)}</p>
+    <p role="timer" aria-label="Tiempo restante del período" className="font-mono text-3xl font-bold tabular-nums text-[#0b3159] sm:text-4xl 2xl:text-5xl">{format(remaining)}</p>
     <p className="text-xs font-semibold text-slate-500">{expired ? "Tiempo cumplido" : roundLabels[period.status]}</p>
   </div>;
 }
