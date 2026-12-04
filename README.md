@@ -65,9 +65,12 @@ Todas van en `apps/web/.env.local`.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable de Supabase para Auth |
 | `DATABASE_URL` | Conexión PostgreSQL que usa la app en tiempo de ejecución (pooler en modo transacción) |
 | `DATABASE_MIGRATION_URL` | Conexión PostgreSQL que usa `drizzle-kit` para migrar (modo sesión) |
+| `SIGNUP_ENABLED` | Opcional. `false` cierra el registro de cuentas en la app (oculta "Crear mi cuenta" y lo rechaza el servidor). Sin la variable, el registro queda abierto. La barrera real es "Allow new users to sign up" en Supabase Auth (#116) |
 | `PREPARATION_TEST_URL` | Solo para pruebas de integración; ver más abajo. Se pasa por la línea de comandos, no va en `.env.local` |
 
 Los connection strings se copian del panel de Supabase (**Connect**). Si el pooler responde `tenant/user ... not found`, revisá que el host y la región coincidan con los que muestra el panel.
+
+En Vercel (piloto, #116) estas variables se cargan solo en el panel de Vercel y solo en Production. Paso a paso en [`docs/PILOTO.md`](docs/PILOTO.md), junto con el script de cuentas de invitados (`npm run pilot:accounts`).
 
 La app se conecta directamente a PostgreSQL. La autorización la hacen el código de la app y los triggers de la base, no RLS por usuario. Toda consulta nueva debe incluir el chequeo de institución (`institutionAccessSql` / `requireCampaignInstitution`).
 
