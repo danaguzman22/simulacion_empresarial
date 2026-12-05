@@ -36,3 +36,24 @@ export function sessionLinks(panel: boolean, nexusAdmin: boolean) {
     ...(nexusAdmin ? [{ label: "Administración de NEXUS", href: "/nexus" }] : []),
   ];
 }
+
+// #161: the home page header menu, in the order of the sections (each id is the anchor of its section).
+export const homeSections = [
+  { id: "que-es", label: "¿Qué es NEXUS?" },
+  { id: "que-ofrece", label: "¿Qué ofrece?" },
+  { id: "como-funciona", label: "¿Cómo funciona?" },
+] as const;
+
+// #161: the fixed header hides while scrolling down and comes back when scrolling up. Near the top it is always
+// visible; "slack" pixels of movement are needed before it changes, so small movements do not make it blink;
+// "locked" (phone menu open, keyboard focus inside) keeps it visible. "anchor" is where the last change happened.
+export type HeaderScroll = { hidden: boolean; anchor: number };
+export function nextHeaderScroll(previous: HeaderScroll, y: number, locked = false, top = 80, slack = 12): HeaderScroll {
+  if (locked || y <= top) return { hidden: false, anchor: y };
+  const moved = y - previous.anchor;
+  if (moved > slack) return { hidden: true, anchor: y };
+  if (moved < -slack) return { hidden: false, anchor: y };
+  // Keep following the direction already taken, so a slow scroll still adds up.
+  if ((previous.hidden && moved < 0) || (!previous.hidden && moved > 0)) return previous;
+  return { hidden: previous.hidden, anchor: y };
+}
