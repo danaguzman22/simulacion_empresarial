@@ -15,12 +15,15 @@ assert.equal(backCrumb([{label:'Sin enlace'},{label:'Actual'}]),null,'nothing to
 assert.deepEqual(plain(backCrumb([{label:'A',href:'/a'},{label:'Actual',href:'/actual'}])),{label:'A',href:'/a'},'the current part is never the target, even with a link');
 console.log('PASS back button: last linked part before the current one, none when there is nothing to go back to');
 
-// No screen draws its own "← Volver a …": they come from Breadcrumbs. Only the logins (no route) have one, to the home page.
+// No screen draws its own "← Volver a …": they come from Breadcrumbs. Only the logins (no route) have one, to the home page,
+// and since #141 it lives in AuthShell, the frame both logins share.
 const files=[];(function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const p=path.join(dir,e.name);if(e.isDirectory()){if(e.name!=='maqueta')walk(p);}else if(p.endsWith('.tsx'))files.push(p);}})(base+'/src');
 const own=files.filter(f=>/←\s*Volver|>\s*Volver a/.test(fs.readFileSync(f,'utf8'))).map(f=>path.relative(base+'/src',f).split(path.sep).join('/')).sort();
-assert.deepEqual(own,['app/login/alumno/page.tsx','app/login/master/page.tsx','components/shared/Breadcrumbs.tsx']);
-for(const f of ['app/login/alumno/page.tsx','app/login/master/page.tsx'])assert(fs.readFileSync(base+'/src/'+f,'utf8').includes('← Volver a la portada'),f);
-console.log('PASS screens: "Volver" only from Breadcrumbs; both logins say "← Volver a la portada"');
+assert.deepEqual(own,['components/shared/Breadcrumbs.tsx','features/auth/components/AuthShell.tsx']);
+const shell=fs.readFileSync(base+'/src/features/auth/components/AuthShell.tsx','utf8');
+assert(shell.includes('<Link href="/"')&&shell.includes('Volver a la portada'),'AuthShell goes back to the home page');
+for(const f of ['app/login/alumno/page.tsx','app/login/master/page.tsx'])assert(fs.readFileSync(base+'/src/'+f,'utf8').includes('<AuthShell>'),f+' uses AuthShell');
+console.log('PASS screens: "Volver" only from Breadcrumbs and AuthShell; both logins use AuthShell ("Volver a la portada")');
 
 // The game's route inside a card of its Fichas tab: back to Fichas from the card, back to the card from its editor.
 const {gameCrumbItems}=load(base+'/src/features/games/components/GameCrumbs.tsx');
