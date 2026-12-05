@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 let queryCount=0;
 const db = drizzle(sql,{logger:{logQuery(){queryCount++;}}});
 let sessionActor=null;
@@ -56,7 +59,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -77,12 +80,15 @@ async function main() {
  const {readRecordsSource}=module('records/repositories/records.repository'),{composeRecords,filterRecords,formatRecordNumber,recordDifference}=module('records/domain/record'),{getGameRecords}=module('records/application/get-game-records');
  const situations=module('situations/repositories/situation.repository'),rules=module('rules/repositories/rule.repository'),operational=module('kpis/repositories/game-kpi.repository');
  const history=async(game,actor=master)=>composeRecords(await readRecordsSource(game,actor));
- const a=await fixture(600,2);assert.equal((await history(a.game)).events.length,0);
+ const a=await fixture(600,2);
+ // #107 (0037): a new game's only record is its creation.
+ assert.deepEqual(Array.from((await history(a.game)).events,e=>e.title),['Partida creada']);
  assert.equal((await getGameRecords(a.game)).status,'unauthenticated');sessionActor=master;
  assert.equal((await getGameRecords('invalid')).status,'not-found');assert.equal((await getGameRecords(randomUUID())).status,'not-found');
  const outsider=randomUUID();await sql`insert into auth.users values(${outsider},'outsider@test.test','{}')`;
  await assert.rejects(readRecordsSource(a.game,outsider));sessionActor=outsider;assert.equal((await getGameRecords(a.game)).status,'not-found');sessionActor=master;
- const separate=await fixture();await sql`delete from campaign_members where campaign_id=${separate.campaign} and profile_id=${master}`;await assert.rejects(readRecordsSource(separate.game,master));
+ // #9 (0038): the Master is never removed; an Observer removed (with its record) loses access to the records.
+ const separate=await fixture();await sql.begin(async t=>{await t`delete from campaign_members where campaign_id=${separate.campaign} and profile_id=${observer}`;await t`insert into campaign_role_changes(campaign_id,actor_id,profile_id,role,operation) values(${separate.campaign},${master},${observer},'observer','remove')`;});await assert.rejects(readRecordsSource(separate.game,observer));
  let p=await prep.readPreparation(a.game,master);await manage.mutateKpi(master,{gameId:a.game,operationId:randomUUID(),operation:'create_kpi',definition:{key:'lead',name:'Lead Time',unit:'semanas',precision:1,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},expectedRevision:p.revision,catalogToken:p.catalogToken});
  p=await prep.readPreparation(a.game,master);const lead=p.definitions.find(k=>k.key==='lead').id;
  await prep.writePreparation(master,{gameId:a.game,operationId:randomUUID(),operation:'save_values',expectedRevision:p.revision,catalogToken:p.catalogToken,sourceId:null,values:{[a.cash]:'128135',[a.inventory]:'medium',[lead]:'20'}});
@@ -94,7 +100,7 @@ async function main() {
  await update(a.cash,'130000');await update(a.inventory,'low');
  async function publish(title,effects){const [current]=await sql`select revision from game_state_sets where game_id=${a.game} and phase='current'`;await situations.publishSituation(master,{gameId:a.game,operationId:randomUUID(),expectedRevision:current.revision,title,description:'Una decisión de la simulación.',visibility:'display',effects});}
  await publish('Aviso informativo',[]);await publish('Nuevo socio',[{kpiId:a.cash,amount:'100000'},{kpiId:lead,amount:'-1'}]);
- queryCount=0;const source=await readRecordsSource(a.game,master);assert(queryCount<=15,'batch reads must not grow per event');const records=composeRecords(source);
+ queryCount=0;const source=await readRecordsSource(a.game,master);assert(queryCount<=17,'batch reads must not grow per event (#23 ability uses and #95 campaign roles add one fixed query each)');const records=composeRecords(source);
  assert.equal(records.events.filter(e=>e.kind==='manual').length,2);assert.equal(records.events.filter(e=>e.kind==='situation').length,2);
  const numeric=records.events.find(e=>e.kind==='manual'&&e.effects[0].name==='Fondos');assert.equal(numeric.effects[0].before,'128.135 ARS');assert.equal(numeric.effects[0].after,'130.000 ARS');assert.equal(numeric.effects[0].variation,'+1.865 ARS');
  const ordinal=records.events.find(e=>e.kind==='manual'&&e.effects[0].name==='Inventario');assert.equal(ordinal.effects[0].before,'Medio');assert.equal(ordinal.effects[0].after,'Bajo');assert.equal(ordinal.effects[0].variation,null);
@@ -107,7 +113,7 @@ async function main() {
  await action(2,'finish');currentRecords=await history(a.game);assert.deepEqual(Array.from(currentRecords.events.filter(e=>e.kind==='rule'),e=>e.effects.find(e=>e.name==='Fondos').variation),['-5.000 ARS','-3.000 ARS']);assert(currentRecords.events.some(e=>e.id.startsWith('evaluation:')));
  await lifecycle.finishGame(master,{gameId:a.game,operationId:randomUUID()});const completed=await history(a.game);assert(completed.events.some(e=>e.title==='Partida finalizada'));
  for(const actor of [co,observer])assert.equal(JSON.stringify(await history(a.game,actor)),JSON.stringify(completed));
- const foreign=await history(separate.game,co);assert.equal(foreign.events.length,0);
+ const foreign=await history(separate.game,co);assert.deepEqual(Array.from(foreign.events,e=>e.title),['Partida creada']);
  // Records does not process an expired timer; the existing round flow does.
  const timer=await fixture(1);await startGame(timer.game);await roundAction(timer.game,'start');await sql`select pg_sleep(1.1)`;
  const timerBefore=await history(timer.game,observer);assert.equal(timerBefore.events.some(e=>e.title.startsWith('Cierre')),false);assert.equal((await sql`select status from rounds where game_id=${timer.game}`)[0].status,'active');
@@ -115,7 +121,7 @@ async function main() {
  // Reset retains starts and discarded rule edits, but deletes operational records.
  const reset=await fixture();const resetRule=randomUUID();await rules.mutateRule(master,{gameId:reset.game,ruleId:resetRule,operation:'create',definition:{name:'Regla a descartar',description:'',triggerType:'round_end',enabled:true,position:0,visibility:'display',displayMessage:'',effects:[{kpiId:reset.cash,amount:'-5000'}]}});await startGame(reset.game);await roundAction(reset.game,'start');
  await rules.mutateRule(master,{gameId:reset.game,ruleId:resetRule,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:reset.cash,amount:'-3000'}],reason:'Prueba descartada'});
- const resetOperation=randomUUID();await lifecycle.resetGame(master,{gameId:reset.game,operationId:resetOperation});const discarded=await history(reset.game);
+ const resetOperation=randomUUID();await lifecycle.resetGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:resetOperation});const discarded=await history(reset.game);
  assert.equal(discarded.periods.length,0);assert.equal(discarded.hasResets,true);assert.equal(discarded.events.filter(e=>e.discardedByResetId===resetOperation).length,2);assert.equal(discarded.events.some(e=>['round','rule','situation','manual'].includes(e.kind)),false);
  assert.equal(filterRecords(discarded,'all','current').some(e=>e.kind==='rule_change'),false);assert.equal(filterRecords(discarded,'all','discarded').length,2);
  await startGame(reset.game);const restarted=await history(reset.game);assert.equal(restarted.events.filter(e=>e.id.startsWith('start:')&&!e.discardedByResetId).length,1);assert.equal(restarted.events.find(e=>e.kind==='rule_change').periodId,null);

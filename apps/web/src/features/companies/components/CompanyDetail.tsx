@@ -1,54 +1,36 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import { dark } from "@/components/shared/dark-theme";
+import { RouteBar } from "@/components/shared/RouteBar";
 
 type CompanyDetailProps = {
   children?: ReactNode;
+  nav?: ReactNode;
   company: {
     institutionId: string | null;
     name: string;
-    description: string | null;
-    createdAt: Date;
   };
 };
 
+// #128: the company in the dark neutral theme: route with "←", a compact header and its sections.
 export function CompanyDetail({
   company,
   children,
+  nav,
 }: CompanyDetailProps) {
   return (
-    <main className="min-h-screen bg-slate-950 px-5 py-8 text-white">
-      <div className="mx-auto max-w-6xl">
-        <Link
-          href="/master"
-          className="rounded text-xs font-black uppercase tracking-widest text-slate-400 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-400"
-        >
-          ← Panel Master
-        </Link>
+    <main className={`min-h-screen font-sans ${dark.page}`}>
+      <div className="mx-auto max-w-6xl px-4 py-5">
+        <RouteBar items={[{ label: "Panel", href: "/master" }, { label: company.name }]} />
 
-        <article className="mt-8 rounded-3xl border border-white/10 bg-white/[0.05] p-6 md:p-8">
+        <article className={`${dark.card} mt-4 p-5`}>
           <header>
-            <p className="text-xs font-black uppercase tracking-[0.35em] text-sky-400">
-              Empresa
-            </p>
-            <h1 className="mt-3 break-words text-4xl font-black tracking-tight">
-              {company.name}
-            </h1>
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.25em] ${dark.muted}`}>Empresa simulada</p>
+            <h1 className="mt-1 break-words text-2xl font-extrabold md:text-3xl">{company.name}</h1>
           </header>
 
-          {!company.institutionId && <p className="mt-4 text-amber-300">Pendiente de vinculación institucional. El acceso legado conserva las simulaciones existentes; no admite nuevas campañas ni asignaciones de alumnos.</p>}
-          {company.description && (
-            <p className="mt-4 max-w-2xl whitespace-pre-wrap break-words text-sm leading-6 text-slate-400">
-              {company.description}
-            </p>
-          )}
-
-          <p className="mt-6 text-xs font-bold text-slate-400">
-            Creada{" "}
-            <time dateTime={company.createdAt.toISOString()}>
-              {company.createdAt.toLocaleDateString("es-AR")}
-            </time>
-          </p>
+          {!company.institutionId && <p className="mt-3 text-sm text-[#FDBA74]">Pendiente de vinculación institucional. El acceso legado conserva las simulaciones existentes; no admite nuevas campañas ni asignaciones de participantes.</p>}
         </article>
+        {nav}
         {children}
       </div>
     </main>

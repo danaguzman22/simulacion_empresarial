@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -59,6 +62,12 @@ async function main() {
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
  await migrate('0032_rule_effect_messages.sql');await migrate('0033_section_requirements.sql');await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
  assert.deepEqual(await sql`select to_jsonb(c)-'secret_reveal_limit'-'secret_reveal_seconds' as row from game_role_cards c where id=${oldCard}`,before31);
+ // #106: 0035 after the 0031 upgrade check, which compares the whole old row.
+ await migrate('0035_card_archetype.sql');
+ // #107: the app records a game's creation (0037), so it is applied before the first game of this suite.
+ await migrate('0037_game_create_audit.sql');
+ await migrate('0039_card_ability_uses.sql');/* #23: the app reads ability uses (0039) */
+ await migrate('0040_kpi_adjustments.sql');/* #95: the app records how a KPI was adjusted (0040) */
  assert.equal((await sql`select secret_reveal_limit from game_role_cards where id=${oldCard}`)[0].secret_reveal_limit,null);
  console.log('PASS upgrade 0030 -> 0031 preserves every existing card field and revision; no retrospective configuration');
  const module=name=>load(base+'/src/features/'+name+'.ts');
@@ -68,7 +77,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -96,7 +105,8 @@ async function main() {
  const assign=(f,card,email)=>assignment.changeAssignment(master,{gameId:f.game,cardId:card.id,email,operation:'add',assignmentId:'',expectedRevision:0});
  await assign(a,engineering,'one@test.test');await assign(a,engineering,'two@test.test');await assign(a,finance,'three@test.test');await assign(b,other,'three@test.test');
  assert.equal(engineering.secretRevealLimit,2);assert.equal(engineering.secretRevealSeconds,10);
- for(const actor of [co,observer,s1])await assert.rejects(secrets.configureReveals(actor,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10}));
+ // #9 (D-52): the Co-Master configures reveals too; the Observer and the participants never.
+ for(const actor of [observer,s1])await assert.rejects(secrets.configureReveals(actor,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10}));
  await secrets.configureReveals(master,{gameId:a.game,cardId:engineering.id,revision:0,limit:2,seconds:10});
  await assert.rejects(secrets.configureReveals(master,{gameId:a.game,cardId:engineering.id,revision:0,limit:1,seconds:1}));
  assert.equal((await secrets.revealSecret(s1,a.game,randomUUID())).status,'closed');
@@ -127,7 +137,7 @@ async function main() {
  await assert.rejects(sql`insert into card_secret_reveals(game_id,campaign_id,card_id,actor_id,operation_id,expires_at) values(${a.game},${a.campaign},${engineering.id},${s1},${randomUUID()},clock_timestamp()+interval '1 day')`);
  console.log('PASS real 10-second expiry; expired replay never returns text; two simultaneous students cannot consume the last use twice; DB also enforces quota');
  const settings=(await sql`select secret_reveal_limit,secret_reveal_seconds,revision from game_role_cards where id=${engineering.id}`)[0];
- await lifecycle.resetGame(master,{gameId:a.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
  assert.equal((await sql`select * from card_secret_reveals where card_id=${engineering.id} and discarded_at is not null`).length,2);
  assert.equal((await secrets.revealSecret(s1,a.game,randomUUID())).status,'closed');
  assert.deepEqual((await sql`select secret_reveal_limit,secret_reveal_seconds,revision from game_role_cards where id=${engineering.id}`)[0],settings);
@@ -145,7 +155,7 @@ async function main() {
  const next=(await cards.readCards({kind:'game',id:successor},master)).cards.find(c=>c.name==='Engineering');assert.equal(next.secretRevealLimit,2);assert.equal(next.secretRevealSeconds,10);assert.notEqual(next.id,engineering.id);
  assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await assign({game:successor},next,'one@test.test');await startGame(successor);assert.equal((await students.readAssignedCard(successor,s1)).reveal.used,0);assert.equal((await secrets.revealSecret(s1,successor,randomUUID())).status,'revealed');
- await lifecycle.deleteGame(master,{gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await roundAction(b.game,'start');await new Promise(resolve=>setTimeout(resolve,1200));assert.equal((await secrets.revealSecret(s3,b.game,randomUUID())).status,'closed','expired lazy round cannot authorize new secret access');
  for(const role of ['anon','authenticated'])assert.equal((await sql`select has_table_privilege(${role},'public.card_secret_reveals','SELECT,INSERT,UPDATE,DELETE') as allowed`)[0].allowed,false);
  assert.equal((await sql`select relrowsecurity from pg_class where oid='public.card_secret_reveals'::regclass`)[0].relrowsecurity,true);

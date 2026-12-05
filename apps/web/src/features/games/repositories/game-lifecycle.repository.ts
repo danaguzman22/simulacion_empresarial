@@ -9,8 +9,9 @@ import { createSuccessorGame } from "./create-successor.repository";
 import { gameSituations } from "@/db/schema";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
+import { cardAbilityUses, campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
 import { access, hash, type Transaction } from "@/features/preparation/repositories/preparation.repository";
+import { confirmNameMatches } from "@/components/shared/confirm-name";
 
 export class GameLifecycleError extends Error {}
 
@@ -66,7 +67,12 @@ export async function finishGame(actorId: string, input: { gameId: string; opera
   });
 }
 
-export async function resetGame(actorId: string, input: { gameId: string; operationId: string }) {
+// #107: reset and delete are confirmed by typing the game's name; checked here, under the lock, against the stored name.
+function requireConfirmName(typed: unknown, name: string) {
+  if (!confirmNameMatches(typed, name)) throw new GameLifecycleError("Escribí el nombre de la partida para confirmar.");
+}
+
+export async function resetGame(actorId: string, input: { gameId: string; operationId: string; confirmName: unknown }) {
   return db.transaction(async (tx) => {
     const replay = await replayLifecycle(tx, actorId, input, "reset");
     if (replay) return { replayed: true, inherited: (replay.details as { mode?: string }).mode === "inherited" };
@@ -74,6 +80,7 @@ export async function resetGame(actorId: string, input: { gameId: string; operat
     const lockedReplay = await replayLifecycle(tx, actorId, input, "reset");
     if (lockedReplay) return { replayed: true, inherited: (lockedReplay.details as { mode?: string }).mode === "inherited" };
     if (role !== "master") throw new GameLifecycleError("Solo el Master puede reiniciar una partida.");
+    requireConfirmName(input.confirmName, game.name);
     await ensureLastGame(tx, game.id, game.campaignId);
     if (game.status === "completed") throw new GameLifecycleError("Una partida completada es histórica; usá Reiniciar para crear una nueva partida.");
     if (!["draft", "ready", "active", "paused", "evaluation"].includes(game.status)) throw new GameLifecycleError("Esta partida no admite reinicio.");
@@ -93,6 +100,8 @@ export async function resetGame(actorId: string, input: { gameId: string; operat
     await lifecycleAudit(tx, actorId, { operationId: input.operationId, gameId: game.id, campaignId: game.campaignId, operation: "reset", details: { sourceStateSetId: sourceId, mode: sourceId ? "inherited" : "editable", discardedStates: discarded, discardedValues, configuration } });
     await lifecycleContext(tx, game.id, "reset");
     await tx.update(cardSecretReveals).set({ discardedAt: sql`clock_timestamp()` }).where(and(eq(cardSecretReveals.gameId, game.id), sql`${cardSecretReveals.discardedAt} is null`));
+    // #23: the ability uses are discarded too (kept as history; the department gets its uses back).
+    await tx.update(cardAbilityUses).set({ discardedAt: sql`clock_timestamp()` }).where(and(eq(cardAbilityUses.gameId, game.id), sql`${cardAbilityUses.discardedAt} is null`));
     await resetGoals(tx, game.id, actorId);
     await tx.delete(gameKpiChanges).where(eq(gameKpiChanges.gameId, game.id));
     await tx.delete(gameRuleExecutions).where(eq(gameRuleExecutions.gameId,game.id));
@@ -112,7 +121,7 @@ export async function resetGame(actorId: string, input: { gameId: string; operat
   });
 }
 
-export async function deleteGame(actorId: string, input: { gameId: string; operationId: string }) {
+export async function deleteGame(actorId: string, input: { gameId: string; operationId: string; confirmName: unknown }) {
   return db.transaction(async (tx) => {
     const replay = await replayLifecycle(tx, actorId, input, "delete");
     if (replay) return { replayed: true, campaignId: replay.campaignId };
@@ -120,6 +129,7 @@ export async function deleteGame(actorId: string, input: { gameId: string; opera
     const lockedReplay = await replayLifecycle(tx, actorId, input, "delete");
     if (lockedReplay) return { replayed: true, campaignId: lockedReplay.campaignId };
     if (role !== "master") throw new GameLifecycleError("Solo el Master puede eliminar una partida.");
+    requireConfirmName(input.confirmName, game.name);
     await ensureLastGame(tx, game.id, game.campaignId);
     if (game.status === "completed") throw new GameLifecycleError("Una partida completada no se puede eliminar.");
     await lifecycleContext(tx, game.id, "delete");

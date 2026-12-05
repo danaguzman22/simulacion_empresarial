@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 let legacyCode = true;
@@ -42,6 +45,8 @@ function load(file) {
 async function main() {
  await sql.unsafe('CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_user_meta_data jsonb);');
  for(const file of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))<24).sort()) await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/'+file,'utf8').replace(/^\uFEFF/,'').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});
+ // #107: the app records a game's creation (0037), so it is applied before the first game of this suite.
+ await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0037_game_create_audit.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID();
  for(const id of [master,co,observer])await sql`INSERT INTO auth.users VALUES(${id},'goals@test.test','{}')`;
  await sql`INSERT INTO companies(id,name,created_by) VALUES(${company},'Goals',${master})`;
@@ -52,7 +57,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(duration=600,count=1) {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -123,7 +128,9 @@ async function main() {
  await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0031_card_secret_reveals.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});
  await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0032_rule_effect_messages.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});
  // Not about D-33 (0033): games created here start with optional goals, as before 0033.
- await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0033_section_requirements.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
+ await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0033_section_requirements.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0035_card_archetype.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});await sql.unsafe("ALTER TABLE games ALTER COLUMN goals_required SET DEFAULT false");
+ await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0039_card_ability_uses.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});/* #23: the app reads ability uses (0039) */
+ await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0040_kpi_adjustments.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});/* #95: the app records how a KPI was adjusted (0040) */
  beforeCards=false;cache.clear();reload();
  // Multiple rules touch the same KPI, with independent audited revisions in one close.
  const b=await fixture();await add(b.game,definition(b.cash,'-5000',0));await add(b.game,definition(b.cash,'-2000',1));await add(b.game,definition(b.cash,'100',2));
@@ -133,9 +140,9 @@ async function main() {
  c=await current(b.game);await roundAction(b.game,'finish');assert.equal(await value(b.game,b.cash),'121235');assert.equal((await current(b.game)).revision,c.revision+3);
  const chain=await sql`select before,after,revision from game_kpi_changes where game_id=${b.game} and source='rule' order by revision`;
  assert.deepEqual(chain.map(x=>[x.before.value,x.after.value]),[['128135','123135'],['123135','121135'],['121135','121235']]);
- await lifecycle.resetGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await ruleRead(b.game)).rules.length,3);assert.equal((await ruleRead(b.game)).executions.length,0);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await ruleRead(b.game)).rules.length,3);assert.equal((await ruleRead(b.game)).executions.length,0);
  await startGame(b.game);assert.equal(await value(b.game,b.cash),'128135');await roundAction(b.game,'start');await roundAction(b.game,'finish');assert.equal(await value(b.game,b.cash),'121235');
- await lifecycle.deleteGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rules where game_id=${b.game}`)[0].n,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rules where game_id=${b.game}`)[0].n,0);
  // Every write rolls back when a later rule fails; Start does not predict future balances.
  const fail=await fixture();await add(fail.game,definition(fail.cash,'-1000',0));await add(fail.game,definition(fail.cash,'-999999',1));await startGame(fail.game);await roundAction(fail.game,'start');
  const original=await current(fail.game);await assert.rejects(roundAction(fail.game,'finish'),/regla/);assert.equal(await value(fail.game,fail.cash),'128135');assert.equal((await current(fail.game)).revision,original.revision);assert.equal((await ruleRead(fail.game)).executions.length,0);assert.equal((await sql`select status from rounds where game_id=${fail.game}`)[0].status,'active');
@@ -199,30 +206,30 @@ async function main() {
  await assert.rejects(runtimeEdit('1'));await lifecycle.finishGame(master,{gameId:live.game,operationId:randomUUID()});await assert.rejects(runtimeEdit('1'));
  const nextLive=(await games.createGame({campaignId:live.campaign,profileId:co,name:'Next',type:'custom'})).game.id;
  assert.equal((await ruleRead(nextLive)).rules[0].effects[0].amount,'2000');assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${nextLive}`)[0].n,0);
- await lifecycle.deleteGame(master,{gameId:nextLive,operationId:randomUUID()});
- await assert.rejects(lifecycle.resetGame(master,{gameId:live.game,operationId:randomUUID()}));
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(nextLive),gameId:nextLive,operationId:randomUUID()});
+ await assert.rejects(lifecycle.resetGame(master,{confirmName:await nameOf(live.game),gameId:live.game,operationId:randomUUID()}));
 
  const resetEdit=await fixture();const resetId=await add(resetEdit.game,definition(resetEdit.cash));await startGame(resetEdit.game);
  await rules.mutateRule(master,{gameId:resetEdit.game,ruleId:resetId,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:resetEdit.cash,amount:'-3000'}],reason:'Acuerdo con proveedor'});
  const resetOperation=randomUUID();
  // A failure after restoration must roll back amounts, audit markers and the complete Reset.
  await sql.unsafe("CREATE FUNCTION fail_reset_rule_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.details->>'lifecycleOperation'='reset' THEN RAISE EXCEPTION 'injected reset failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER fail_reset_rule_test BEFORE INSERT ON game_preparation_changes FOR EACH ROW EXECUTE FUNCTION fail_reset_rule_test();");
- await assert.rejects(lifecycle.resetGame(master,{gameId:resetEdit.game,operationId:resetOperation}));
+ await assert.rejects(lifecycle.resetGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:resetOperation}));
  assert.equal((await ruleRead(resetEdit.game)).rules[0].effects[0].amount,'-3000');assert.equal((await sql`select status from games where id=${resetEdit.game}`)[0].status,'active');
  assert.equal((await sql`select discarded_by_reset_id from game_rule_changes where rule_id=${resetId}`)[0].discarded_by_reset_id,null);
  await sql.unsafe('DROP TRIGGER fail_reset_rule_test ON game_preparation_changes; DROP FUNCTION fail_reset_rule_test();');
- await lifecycle.resetGame(master,{gameId:resetEdit.game,operationId:resetOperation});assert.equal((await ruleRead(resetEdit.game)).rules[0].effects[0].amount,'-5000');
+ await lifecycle.resetGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:resetOperation});assert.equal((await ruleRead(resetEdit.game)).rules[0].effects[0].amount,'-5000');
  const archived=(await sql`select * from game_rule_changes where rule_id=${resetId}`)[0];assert.equal(archived.discarded_by_reset_id,resetOperation);assert.equal(archived.reason,'Acuerdo con proveedor');assert.equal(archived.before_amount,'-5000');assert.equal(archived.after_amount,'-3000');
  const afterResetRevision=(await ruleRead(resetEdit.game)).rules[0].revision;assert.equal(afterResetRevision,2);
- assert.equal((await lifecycle.resetGame(master,{gameId:resetEdit.game,operationId:resetOperation})).replayed,true);assert.equal((await ruleRead(resetEdit.game)).rules[0].revision,afterResetRevision);
+ assert.equal((await lifecycle.resetGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:resetOperation})).replayed,true);assert.equal((await ruleRead(resetEdit.game)).rules[0].revision,afterResetRevision);
  // A later run must restore its own preparation, not the discarded previous run.
  await edit(resetEdit.game,resetId,definition(resetEdit.cash,'-7000'));await startGame(resetEdit.game);
  for(const amount of ['-1000','2000']){const r=(await ruleRead(resetEdit.game)).rules[0];await rules.mutateRule(master,{gameId:resetEdit.game,ruleId:resetId,operation:'update',expectedRevision:r.revision,runtimeEffects:[{kpiId:resetEdit.cash,amount}],reason:'Segunda ejecucion'});}
- const secondReset=randomUUID();await lifecycle.resetGame(master,{gameId:resetEdit.game,operationId:secondReset});assert.equal((await ruleRead(resetEdit.game)).rules[0].effects[0].amount,'-7000');
+ const secondReset=randomUUID();await lifecycle.resetGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:secondReset});assert.equal((await ruleRead(resetEdit.game)).rules[0].effects[0].amount,'-7000');
  const archivedRuns=await sql`select discarded_by_reset_id from game_rule_changes where rule_id=${resetId} order by revision`;
  assert.deepEqual(archivedRuns.map(r=>r.discarded_by_reset_id),[resetOperation,secondReset,secondReset]);
  await assert.rejects(sql`update game_rule_changes set discarded_by_reset_id=null where rule_id=${resetId}`);
- await lifecycle.deleteGame(master,{gameId:resetEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where rule_id=${resetId}`)[0].n,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where rule_id=${resetId}`)[0].n,0);
  // Normal completion must retain the runtime amount for the successor.
  const completedEdit=await fixture();const completedRule=await add(completedEdit.game,definition(completedEdit.cash));await startGame(completedEdit.game);
  await rules.mutateRule(master,{gameId:completedEdit.game,ruleId:completedRule,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:completedEdit.cash,amount:'-3000'}],reason:'Acuerdo con proveedor'});
@@ -236,11 +243,11 @@ async function main() {
  const deleteEdit=await fixture(),deleteRule=await add(deleteEdit.game,definition(deleteEdit.cash));await startGame(deleteEdit.game);
  await rules.mutateRule(master,{gameId:deleteEdit.game,ruleId:deleteRule,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:deleteEdit.cash,amount:'-3000'}],reason:'Delete test'});
  await sql.unsafe("CREATE FUNCTION fail_game_delete_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected delete failure'; END $$; CREATE TRIGGER zz_fail_game_delete_test BEFORE DELETE ON games FOR EACH ROW EXECUTE FUNCTION fail_game_delete_test();");
- await assert.rejects(lifecycle.deleteGame(master,{gameId:deleteEdit.game,operationId:randomUUID()}));
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(deleteEdit.game),gameId:deleteEdit.game,operationId:randomUUID()}));
  assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n,1);
  assert.equal((await ruleRead(deleteEdit.game)).rules[0].effects[0].amount,'-3000');
  await sql.unsafe('DROP TRIGGER zz_fail_game_delete_test ON games; DROP FUNCTION fail_game_delete_test();');
- await lifecycle.deleteGame(master,{gameId:deleteEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n,0);
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(deleteEdit.game),gameId:deleteEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n,0);
  assert.equal((await sql`select count(*)::int n from game_rule_changes c left join games g on g.id=c.game_id where g.id is null`)[0].n,0);
  // A pending lazy close always uses the amount in force before expiry.
  for(const status of ['active','paused']){

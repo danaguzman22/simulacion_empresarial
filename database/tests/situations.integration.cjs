@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 let legacyCode = true;
@@ -50,7 +53,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture() {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -105,7 +108,9 @@ async function main() {
  const initial=await sql`select v.* from game_state_values v join game_state_sets s on s.id=v.state_set_id where s.game_id=${a.game} and s.phase='initial' order by v.id`;
  const rev=(await state(a.game)).revision;
  await publish(a.game);assert.equal((await state(a.game)).revision,rev);assert.equal((await readSituations(a.game)).situations[0].effects.length,0);
- for(const actor of [co,observer]){await assert.rejects(publish(a.game,[],actor),/Master|permiso/);assert.equal((await readSituations(a.game,actor)).situations.length,1);}
+ // #9 (D-52): the Co-Master publishes too; the Observer neither publishes nor reads the Control tab (it sees the wall).
+ await assert.rejects(publish(a.game,[],observer),/Master|permiso/);await assert.rejects(readSituations(a.game,observer));
+ {const coView=await readSituations(a.game,co);assert.equal(coView.situations.length,1);assert.equal(coView.canPublish,true);}
  const request=await input(a.game,[{kpiId:a.cash,amount:'100000'}]);
  const replay=await Promise.all([situations.publishSituation(master,request),situations.publishSituation(master,request)]);
  assert.equal(replay[0].id,replay[1].id);assert.equal(await value(a.game,a.cash),'128135');
@@ -147,7 +152,8 @@ async function main() {
   return tx`insert into game_situations(game_id,campaign_id,round_id,state_set_id,title,description,actor_id,operation_id,request_hash,previous_revision,revision,effect_count)
    values(${b.game},${b.campaign},${overrides.round??r.id},${c.id},'Direct','',${overrides.actor??master},${randomUUID()},'direct',${c.revision},${c.revision+(overrides.effects?1:0)},${overrides.effects??0})`;
  });}
- await assert.rejects(directSituation({actor:co}));await assert.rejects(directSituation({actor:observer}));await assert.rejects(directSituation({round:legacyRound}));await assert.rejects(directSituation({effects:1}));
+ // #9 (0038): the database accepts the Co-Master as author; never the Observer.
+ await assert.rejects(directSituation({actor:observer}));await assert.rejects(directSituation({round:legacyRound}));await assert.rejects(directSituation({effects:1}));
  await assert.rejects(sql`update game_state_values set value=value+1 where state_set_id=(select id from game_state_sets where game_id=${b.game} and phase='current') and kpi_definition_id=${b.cash}`);
 
  await assert.rejects(sql.begin(async tx=>{
@@ -167,10 +173,10 @@ async function main() {
  await assert.rejects(publish(b.game,[{kpiId:b.cash,amount:'2'},{kpiId:cost,amount:'777'}]));
  assert.equal(JSON.stringify({data:await readSituations(b.game),state:await state(b.game),cash:await value(b.game,b.cash),cost:await value(b.game,cost)}),snapshot);
  await sql.unsafe('DROP TRIGGER zz_fail_situation_effect ON game_kpi_changes; DROP FUNCTION fail_situation_effect();');
- await lifecycle.resetGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await readSituations(b.game)).situations.length,0);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await readSituations(b.game)).situations.length,0);
  assert.equal((await sql`select count(*)::int n from game_kpi_changes where game_id=${b.game}`)[0].n,0);
  await startGame(b.game);assert.equal(await value(b.game,b.cash),'28135');assert.equal((await readSituations(b.game)).situations.length,0);
- await roundAction(b.game,'start');await publish(b.game);await lifecycle.deleteGame(master,{gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n,0);
+ await roundAction(b.game,'start');await publish(b.game);await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n,0);
  const grants=await sql`select relrowsecurity from pg_class where oid='public.game_situations'::regclass`;assert(grants[0].relrowsecurity);
  for(const role of ['anon','authenticated']){const [p]=await sql`select has_table_privilege(${role},'public.game_situations','SELECT,INSERT,UPDATE,DELETE') allowed`;assert.equal(p.allowed,false);}
  console.log('PASS: informative/multiple effects; exact numeric math; roles; states; idempotence; stale revision/concurrency; atomic rollback; immutable initial/history; final once; reset/delete; successor; RLS.');

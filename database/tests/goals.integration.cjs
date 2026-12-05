@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 function load(file) {
@@ -49,7 +52,7 @@ async function main() {
  const generic={title:'Meta repetible',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture() {
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]) {
    const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition,expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -66,7 +69,9 @@ async function main() {
  async function roundAction(game,operation){const r=(await rounds.readRounds(game,master)).rounds[0];await rounds.mutateRound(master,{gameId:game,roundId:r.id,operation,operationId:randomUUID(),expectedRevision:r.revision});return r.id;}
  async function direct(game,action,actor=master) {return sql.begin(async tx=>{await tx`SELECT set_config('nexus.goal_actor',${actor},true),set_config('nexus.goal_operation_id',${randomUUID()},true),set_config('nexus.goal_request_hash','test',true)`;return action(tx);});}
  const a=await fixture();
- for(const actor of [co,observer])await assert.rejects(create(a.game,generic,actor),/Master|permiso/);
+ // #9 (D-52): the Co-Master manages goals too (in its own game, so the counts below stay); never the Observer.
+ await assert.rejects(create(a.game,generic,observer),/Master|permiso/);await assert.rejects(goals.readGoals(a.game,observer));
+ {const coGame=await fixture();await create(coGame.game,generic,co);assert.equal((await goals.readGoals(coGame.game,co)).goals.length,1);assert.equal((await goals.readGoals(coGame.game,co)).canCreate,true);}
  const idempotency=randomUUID();const concurrent=await Promise.all([create(a.game,generic,master,idempotency),create(a.game,generic,master,idempotency)]);assert.equal(concurrent[0].id,concurrent[1].id);assert.equal((await read(a.game)).goals.length,1);
  await assert.rejects(create(a.game,{...generic,title:'Different'},master,idempotency));
  const duplicate=(await create(a.game)).id;assert.equal((await read(a.game)).goals.length,2);
@@ -126,10 +131,10 @@ async function main() {
  // Reset keeps definitions, removes evaluations and detaches discarded rounds; audit survives.
  const reset=await fixture();await create(reset.game);await startGame(reset.game);await roundAction(reset.game,'start');const runtime=(await create(reset.game)).id;await roundAction(reset.game,'finish');
  for(const goal of (await read(reset.game)).goals)await change(reset.game,goal.id,'evaluate',{fulfilled:true});
- await lifecycle.resetGame(master,{gameId:reset.game,operationId:randomUUID()});const afterReset=await read(reset.game);assert(afterReset.goals.every(g=>g.fulfilled===null));assert.equal(afterReset.goals.find(g=>g.id===runtime).createdDuringRoundId,null);assert.equal(afterReset.goals.find(g=>g.id===runtime).createdRoundSequence,1);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:randomUUID()});const afterReset=await read(reset.game);assert(afterReset.goals.every(g=>g.fulfilled===null));assert.equal(afterReset.goals.find(g=>g.id===runtime).createdDuringRoundId,null);assert.equal(afterReset.goals.find(g=>g.id===runtime).createdRoundSequence,1);
  await assert.rejects(change(reset.game,runtime,'delete'));
  const editableGoal=afterReset.goals.find(g=>g.createdRoundSequence===null);await change(reset.game,editableGoal.id,'update',{definition:{...generic,title:'Ready edit'}});await change(reset.game,editableGoal.id,'delete');
- const auditBefore=(await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n;await lifecycle.deleteGame(master,{gameId:reset.game,operationId:randomUUID()});assert.equal((await sql`SELECT count(*)::int n FROM game_goals WHERE game_id=${reset.game}`)[0].n,0);assert((await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n>auditBefore);
+ const auditBefore=(await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n;await lifecycle.deleteGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:randomUUID()});assert.equal((await sql`SELECT count(*)::int n FROM game_goals WHERE game_id=${reset.game}`)[0].n,0);assert((await sql`SELECT count(*)::int n FROM game_goal_changes WHERE game_id=${reset.game}`)[0].n>auditBefore);
  await assert.rejects(sql`DELETE FROM game_goal_changes`);
  await startGame(other.game);await roundAction(other.game,'start');await roundAction(other.game,'finish');await lifecycle.finishGame(master,{gameId:other.game,operationId:randomUUID()});assert.equal((await read(other.game)).result.category,null);
  for(const role of ['anon','authenticated'])for(const table of ['game_goals','game_goal_changes','game_results'])for(const privilege of ['SELECT','INSERT','UPDATE','DELETE'])assert.equal((await sql`SELECT has_table_privilege(${role},${table},${privilege}) allowed`)[0].allowed,false);

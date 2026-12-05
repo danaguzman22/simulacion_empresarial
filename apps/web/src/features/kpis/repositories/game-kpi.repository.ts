@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { gameKpiChanges, gameStateSets, gameStateValues, rounds } from "@/db/schema";
 import { access, hash, selectionContext } from "@/features/preparation/repositories/preparation.repository";
 import { canWritePreparation, normalizeValue } from "@/features/preparation/domain/preparation";
+import { adjustNumeric, cleanReason, type AdjustMode } from "../domain/adjustment";
 
 export class GameKpiError extends Error {}
 
@@ -86,6 +87,10 @@ export type UpdateGameKpiInput = {
   expectedRevision: number;
   expectedRoundRevision: number;
   rawValue: string;
+  // #95: how (new value, amount or percent), the amount or percent, and the optional public reason for the wall.
+  mode?: AdjustMode;
+  rawQuantity?: string;
+  reason?: unknown;
 };
 
 function auditValue(value: string | null, definition: { valueType: "numeric" | "ordinal"; ordinalOptions: Array<{ key: string; label: string }> }) {
@@ -122,11 +127,24 @@ export async function updateGameKpi(actorId: string, input: UpdateGameKpiInput) 
     const context = await selectionContext(tx, game.campaignId, game.id);
     const definition = context.definitions.find((candidate) => candidate.id === input.kpiDefinitionId);
     if (!definition) throw new GameKpiError("El KPI no pertenece a esta partida.");
-    const normalized = normalizeValue(input.rawValue, definition);
-    if (!normalized) throw new GameKpiError(`Ingresá un valor para ${definition.name}.`);
-
     const [row] = await tx.select().from(gameStateValues).where(and(eq(gameStateValues.stateSetId, current.id), eq(gameStateValues.kpiDefinitionId, definition.id))).for("update");
     const before = row.value?.toString() ?? row.ordinalKey;
+    // #95: the server recalculates the result from the mode (never trusts a value from the browser) and validates
+    // it like any new value (digits, decimals, negatives). Level KPIs only take a new value.
+    const mode: AdjustMode = input.mode ?? "value";
+    const reason = cleanReason(input.reason);
+    if (!reason.ok) throw new GameKpiError(reason.message);
+    let normalized: string | null, quantity: string | null = null;
+    if (mode === "value") normalized = normalizeValue(input.rawValue, definition);
+    else {
+      if (definition.valueType !== "numeric") throw new GameKpiError(`${definition.name} es un KPI de niveles: solo admite valor nuevo.`);
+      if (before === null) throw new GameKpiError(`${definition.name} no tiene un valor actual para sumarle o aplicarle un porcentaje.`);
+      const result = adjustNumeric(before, mode, input.rawQuantity ?? "", definition.precision);
+      if (!result.ok) throw new GameKpiError(result.message);
+      normalized = normalizeValue(result.value, definition);
+      quantity = result.quantity;
+    }
+    if (!normalized) throw new GameKpiError(`Ingresá un valor para ${definition.name}.`);
     if (before === normalized) throw new GameKpiError("El valor no cambió.");
     const revision = current.revision + 1;
     const now = new Date();
@@ -136,7 +154,7 @@ export async function updateGameKpi(actorId: string, input: UpdateGameKpiInput) 
       await tx.insert(gameStateValues).values({ gameId: game.id, campaignId: game.campaignId, stateSetId: current.id, kpiDefinitionId: definition.id, value: definition.valueType === "numeric" ? normalized : null, ordinalKey: definition.valueType === "ordinal" ? normalized : null });
     }
     await tx.update(gameStateSets).set({ revision, updatedBy: actorId, updatedAt: now }).where(eq(gameStateSets.id, current.id));
-    await tx.insert(gameKpiChanges).values({ operationId: input.operationId, gameId: game.id, campaignId: game.campaignId, stateSetId: current.id, roundId: round.id, kpiDefinitionId: definition.id, actorId, revision, requestHash, before: auditValue(before, definition), after: auditValue(normalized, definition) });
+    await tx.insert(gameKpiChanges).values({ operationId: input.operationId, gameId: game.id, campaignId: game.campaignId, stateSetId: current.id, roundId: round.id, kpiDefinitionId: definition.id, actorId, revision, requestHash, adjustMode: mode, adjustAmount: quantity, publicReason: reason.reason, before: auditValue(before, definition), after: auditValue(normalized, definition) });
     return { replayed: false, revision, value: normalized, ordinalKey: definition.valueType === "ordinal" ? normalized : null };
   });
 }

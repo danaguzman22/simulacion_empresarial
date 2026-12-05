@@ -1,5 +1,5 @@
 import { allPeriodsCompleted } from "@/features/rounds/domain/round";
-export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game";
+export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game" | "ability";
 export type RecordEffect = {
   name: string;
   before: string;
@@ -35,13 +35,18 @@ export type RecordsSource = {
   actors: Array<{ id: string; displayName: string }>;
   definitions: Array<{ id: string; name: string; unit: string }>;
   rules: Array<{ id: string; name: string }>;
-  changes: Array<Audit & { source: string; roundId: string; kpiDefinitionId: string; situationId: string | null; ruleExecutionId: string | null; before: unknown; after: unknown; amount: string | null }>;
+  changes: Array<Audit & { source: string; roundId: string; kpiDefinitionId: string; situationId: string | null; ruleExecutionId: string | null; before: unknown; after: unknown; amount: string | null;
+    adjustMode?: string | null; adjustAmount?: string | null; publicReason?: string | null }>;
+  // #95: the campaign role of each person, so a manual change says who made it (name and role).
+  actorRoles?: Array<{ id: string; role: string }>;
   situations: Array<{ id: string; actorId: string; roundId: string; title: string; description: string; publishedAt: Stamp }>;
   executions: Array<{ id: string; ruleId: string; roundId: string; reason: string; executedAt: Stamp }>;
   ruleChanges: Array<Audit & { ruleId: string; kpiDefinitionId: string; revision: number; beforeAmount: string; afterAmount: string; reason: string; discardedByResetId: string | null }>;
   roundChanges: Array<Audit & { roundId: string; operation: string; details: unknown }>;
   starts: Array<Audit & { details: unknown }>;
   lifecycle: Array<Audit & { operationId: string; operation: string; details: unknown }>;
+  // #23: ability uses (also undone ones and the ones a Reset discarded).
+  abilityUses?: Array<{ id: string; actorId: string; roundId: string; department: string; ability: string; periodLabel: string; roundSequence: number; usedAt: Stamp; undoneAt: Stamp | null; undoneBy: string | null; discardedAt: Stamp | null }>;
 };
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -97,12 +102,19 @@ export function composeRecords(data: RecordsSource): RecordsData {
   const situationEffects = group(changes.filter(c => c.source === "situation" && c.situationId), c => c.situationId!);
   const ruleEffects = group(changes.filter(c => c.source === "rule" && c.ruleExecutionId), c => c.ruleExecutionId!);
   const events: RecordEvent[] = [];
+  const roleNames: Record<string, string> = { master: "Master", co_master: "Co-Master", observer: "Observador" };
+  const roles = new Map((data.actorRoles ?? []).map(r => [r.id, roleNames[r.role] ?? r.role]));
+  const adjustmentLabels: Record<string, string> = { value: "Valor nuevo", amount: "Monto", percent: "Porcentaje" };
   const tiePriorities = new Map<string, number>();
   const base = (id: string, kind: RecordKind, at: Stamp, source: string): RecordEvent => ({ id, kind, occurredAt: iso(at), periodId: null, title: "", description: "", actor: null, automatic: false, source, effects: [], discardedByResetId: null });
 
   for (const c of changes.filter(c => c.source === "manual")) events.push({
-    ...base(`manual:${c.id}`, "manual", c.createdAt, "Cambio manual de KPI"), periodId: period(c.roundId), actor: actor(c.actorId),
-    title: `Modificación de ${definitions.get(c.kpiDefinitionId)?.name ?? "un indicador"}`, description: "Valor actualizado manualmente.", effects: [effect(c)],
+    ...base(`manual:${c.id}`, "manual", c.createdAt, "Cambio manual de KPI"), periodId: period(c.roundId),
+    // #95 (D-54): how it was made and the public reason; the actor with their role (the wall only says "El Master").
+    actor: actor(c.actorId) && roles.get(c.actorId!) ? `${actor(c.actorId)} (${roles.get(c.actorId!)})` : actor(c.actorId),
+    title: `Modificación de ${definitions.get(c.kpiDefinitionId)?.name ?? "un indicador"}`,
+    description: [c.adjustMode ? adjustmentLabels[c.adjustMode] ?? null : "Valor actualizado manualmente.", c.adjustMode && c.adjustMode !== "value" && c.adjustAmount ? `${c.adjustMode === "percent" ? `${c.adjustAmount} %` : c.adjustAmount}` : null, c.publicReason ? `Motivo: ${c.publicReason}` : null].filter(Boolean).join(" · "),
+    effects: [effect(c)],
   });
   for (const s of data.situations) {
     const effects = (situationEffects.get(s.id) ?? []).map(effect);
@@ -148,15 +160,23 @@ export function composeRecords(data: RecordsSource): RecordsData {
     const states = object(row.details).discardedStates;
     if (Array.isArray(states)) for (const state of states) { const id = string(object(state).id); if (id) resetByInitial.set(id, row.operationId); }
   }
+  // #23: each use, and its undo as a separate event (the use stays, marked as undone). Discarded by a Reset: kept as history.
+  for (const u of data.abilityUses ?? []) {
+    const label = `${u.periodLabel} ${u.roundSequence}`, discarded = u.discardedAt ? "reset" : null;
+    events.push({ ...base(`ability:${u.id}`, "ability", u.usedAt, "Uso de habilidad"), periodId: period(u.roundId), actor: actor(u.actorId), discardedByResetId: discarded,
+      title: `${u.department || "Un departamento"} usó ${u.ability}`, description: u.undoneAt ? `${label} · Deshecho después por el Master o el Co-Master.` : label });
+    if (u.undoneAt) events.push({ ...base(`ability-undo:${u.id}`, "ability", u.undoneAt, "Uso de habilidad deshecho"), periodId: period(u.roundId), actor: actor(u.undoneBy), discardedByResetId: discarded,
+      title: `Uso deshecho: ${u.department || "Un departamento"} · ${u.ability}`, description: `El uso de ${label} vuelve a estar disponible y salió del muro.` });
+  }
   for (const row of data.starts) events.push({ ...base(`start:${row.id}`, "game", row.createdAt, "Inicio registrado en preparación"), title: "Partida iniciada", actor: actor(row.actorId),
     description: "Se confirmó el inicio de la simulación.", discardedByResetId: resetByInitial.get(string(object(row.details).initialStateSetId) ?? "") ?? null,
   });
-  const lifecycleTitles: Record<string, string> = { finish: "Partida finalizada", reset: "Preparación restaurada (Reset)", create_from_previous: "Preparación heredada de la partida anterior" };
+  const lifecycleTitles: Record<string, string> = { create: "Partida creada", finish: "Partida finalizada", reset: "Preparación restaurada (Reset)", create_from_previous: "Preparación heredada de la partida anterior" };
   for (const row of data.lifecycle) {
     if (!lifecycleTitles[row.operation]) continue;
-    tiePriorities.set(`game:${row.id}`, row.operation === "create_from_previous" ? -10 : 90);
+    tiePriorities.set(`game:${row.id}`, row.operation === "create" ? -20 : row.operation === "create_from_previous" ? -10 : 90);
     events.push({ ...base(`game:${row.id}`, "game", row.createdAt, "Ciclo de vida de partida"), title: lifecycleTitles[row.operation], actor: actor(row.actorId),
-      description: row.operation === "reset" ? "Se descartó la ejecución y se restauró la preparación. Su detalle operativo ya no está disponible." : row.operation === "finish" ? "Se confirmó la finalización y se congeló el estado final." : "Se registró la preparación de esta partida a partir de la anterior.",
+      description: row.operation === "reset" ? "Se descartó la ejecución y se restauró la preparación. Su detalle operativo ya no está disponible." : row.operation === "finish" ? "Se confirmó la finalización y se congeló el estado final." : row.operation === "create" ? "Se creó la partida." : "Se registró la preparación de esta partida a partir de la anterior.",
     });
   }
   // No separate evaluation-transition audit exists. Only show this milestone when
@@ -173,7 +193,7 @@ export function composeRecords(data: RecordsSource): RecordsData {
   }
   // Stable IDs break any remaining ties. A derived evaluation milestone follows
   // its close event even though both intentionally have the same timestamp.
-  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, rule_change: 50, rule: 60, round: 70, game: 90 };
+  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, ability: 45, rule_change: 50, rule: 60, round: 70, game: 90 };
   const rank = (e: RecordEvent) => e.id.startsWith("start:") ? 0 : e.id.startsWith("evaluation:") ? 80 : tiePriorities.get(e.id) ?? ranks[e.kind];
   events.sort((a, b) => compare(a.occurredAt, b.occurredAt) || rank(a) - rank(b) || compare(a.id, b.id));
   return { periods, events, hasResets: data.lifecycle.some(l => l.operation === "reset") };

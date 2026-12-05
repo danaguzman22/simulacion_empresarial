@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { campaigns, games, gameRoleCards as cards, gameCardAssignments as assignments, cardSecretReveals as reveals, gameStateSets } from "@/db/schema";
 import { access, type Transaction } from "@/features/preparation/repositories/preparation.repository";
+import { canWritePreparation } from "@/features/preparation/domain/preparation";
 import { requireCampaignInstitution } from "@/features/institutions/repositories/institution-access";
 import { cardsEditable } from "@/features/cards/domain/card";
 import { isUuid } from "@/features/students/domain/assignment";
@@ -14,7 +15,7 @@ export async function configureReveals(actor: string, input: { gameId: string; c
   return db.transaction(async tx => {
     const { game, role } = await access(tx, input.gameId, actor, true);
     const states = await tx.select({ phase: gameStateSets.phase, frozenAt: gameStateSets.frozenAt }).from(gameStateSets).where(eq(gameStateSets.gameId, game.id));
-    if (role !== "master" || !cardsEditable(game.status, states)) throw new RevealError("Solo el Master puede configurar revelaciones durante la preparación.");
+    if (!canWritePreparation(role) || !cardsEditable(game.status, states)) throw new RevealError("Solo el Master o el Co-Master pueden configurar revelaciones durante la preparación.");
     const updated = await tx.update(cards).set({ secretRevealLimit: input.limit, secretRevealSeconds: input.seconds, revision: input.revision + 1, updatedBy: actor, updatedAt: new Date() })
       .where(and(eq(cards.id, input.cardId), eq(cards.gameId, game.id), eq(cards.campaignId, game.campaignId), eq(cards.revision, input.revision))).returning({ id: cards.id });
     if (!updated.length) throw new RevealError("La ficha cambió. Recargá los datos.");

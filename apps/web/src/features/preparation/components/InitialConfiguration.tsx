@@ -59,7 +59,7 @@ export function InitialConfiguration({
   return (
     <section
       aria-labelledby="initial-configuration"
-      className="mt-8 rounded-3xl border border-white/10 bg-white/[0.05] p-6 md:p-8"
+      className="mt-8 rounded-3xl border border-[#2F3D4C] bg-[#202B38] p-6 md:p-8"
     >
       <h2
         id="initial-configuration"
@@ -68,7 +68,7 @@ export function InitialConfiguration({
         Configuración inicial
       </h2>
 
-      <p className="mt-2 text-sm text-slate-400">
+      <p className="mt-2 text-sm text-[#9FB0C2]">
         Preparación · Revisión{" "}
         {data.revision}
       </p>
@@ -90,7 +90,7 @@ export function InitialConfiguration({
 
       {data.definitions.length ===
       0 ? (
-        <p className="mt-5 text-sm text-slate-400">
+        <p className="mt-5 text-sm text-[#9FB0C2]">
           {data.canEdit
             ? "Esta partida aún no tiene KPIs seleccionados. Agregá indicadores desde el catálogo o creá una nueva definición."
             : "Esta partida aún no tiene KPIs seleccionados. Un Master o Co-Master debe configurarlos."}
@@ -127,16 +127,16 @@ export function InitialConfiguration({
                   key={
                     definition.id
                   }
-                  className="rounded-xl border border-white/10 p-4"
+                  className="rounded-xl border border-[#2F3D4C] p-4"
                 >
                   <dt className="font-bold">
                     {
                       definition.name
                     }
                   </dt>
-                  <p className="text-sm text-sky-300">{definition.origin === "inherited" ? "Heredado" : definition.origin === "redefined" ? "Redefinido" : "Nuevo"}</p>
+                  <p className="text-sm text-[#7DD3FC]">{definition.origin === "inherited" ? "Heredado" : definition.origin === "redefined" ? "Redefinido" : "Nuevo"}</p>
 
-                  <dd className="mt-2 text-slate-300">
+                  <dd className="mt-2 text-[#C2CDD8]">
                     {shownValue}
 
                     {configured &&
@@ -159,7 +159,7 @@ export function InitialConfiguration({
                       </p>
                     )}
 
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-[#9FB0C2]">
                     {definition.valueType ===
                     "ordinal"
                       ? "KPI por niveles"
@@ -173,7 +173,7 @@ export function InitialConfiguration({
       )}
 
       {!data.canEdit && (
-        <p className="mt-4 text-sm text-slate-400">
+        <p className="mt-4 text-sm text-[#9FB0C2]">
           Solo lectura.
         </p>
       )}

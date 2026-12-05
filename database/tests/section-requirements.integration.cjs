@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -56,7 +59,9 @@ async function main() {
  const legacyCampaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${legacyCampaign},${company},'Legacy',${master})`;
  const legacy={};
  await sql.begin(async tx=>{await tx`SET LOCAL session_replication_role = replica`;let n=0;for(const status of ['draft','ready','active','evaluation','completed']){legacy[status]=randomUUID();await tx`INSERT INTO games(id,campaign_id,sequence,name,status) VALUES(${legacy[status]},${legacyCampaign},${n++},${'Legacy '+status},${status})`;}});
- await migrate('0033_section_requirements.sql');
+ await migrate('0033_section_requirements.sql');await migrate('0035_card_archetype.sql');await migrate('0037_game_create_audit.sql');/* #107: the app records a game's creation */
+ await migrate('0039_card_ability_uses.sql');/* #23: the app reads ability uses (0039) */
+ await migrate('0040_kpi_adjustments.sql');/* #95: the app records how a KPI was adjusted (0040) */
  for(const [status,id] of Object.entries(legacy)){const [g]=await sql`SELECT goals_required,rules_required FROM games WHERE id=${id}`;assert.equal(g.goals_required,!['draft','ready'].includes(status),status);assert.equal(g.rules_required,false,status);}
  console.log('PASS option (b): only draft/ready games end with goals optional; rules stay optional; others keep defaults');
 
@@ -67,7 +72,7 @@ async function main() {
  const generic={title:'Meta',description:null,goalType:'generic',kpiDefinitionId:null,operator:null,numericTarget:null,ordinalTargetKey:null};
  async function fixture(){
   const campaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const game=(await games.createGame({campaignId:campaign,profileId:master,name:'Game',type:'custom'})).game.id;
   let d=await prep.readPreparation(game,master);
   await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),operation:'create_kpi',definition:{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:true,valueType:'numeric',ordinalOptions:[]},expectedRevision:d.revision,catalogToken:d.catalogToken});
@@ -111,7 +116,7 @@ async function main() {
  await assert.rejects(set(master,a.game,'goals',true),/preparación/);
  await assert.rejects(sql`UPDATE games SET goals_required=true WHERE id=${a.game}`,/editable only in preparation/);
  // After a Reset they can change again.
- await lifecycle.resetGame(master,{gameId:a.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
  await set(master,a.game,'goals',true);assert.deepEqual(await flags(a.game),[true,true]);
  console.log('PASS start: disabled-only rules block; locked after start; editable again after Reset');
 

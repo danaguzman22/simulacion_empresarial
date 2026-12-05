@@ -13,14 +13,19 @@ export type OrdinalOption = {
   position: number;
 };
 
+// #9 (D-52): the Master and the Co-Master run the campaign (preparation, cards, goals, rules, teams, play).
+// The Observer only watches: Dashboard and Registros (isCampaignStaff), never preparation or cards.
 export function canReadPreparation(
   role: string
 ): boolean {
   return (
     role === "master" ||
-    role === "co_master" ||
-    role === "observer"
+    role === "co_master"
   );
+}
+
+export function isCampaignStaff(role: string): boolean {
+  return role === "master" || role === "co_master" || role === "observer";
 }
 
 export function canWritePreparation(

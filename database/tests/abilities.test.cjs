@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {createRequire}=require('node:module');const base=path.resolve(__dirname,'../../apps/web'),ts=createRequire(base+'/package.json')('typescript');
+const transpile=f=>ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const prep={};vm.runInNewContext(transpile(base+'/src/features/preparation/domain/preparation.ts'),{exports:prep});
+const mod={};vm.runInNewContext(transpile(base+'/src/features/abilities/domain/ability-use.ts'),{exports:mod,require:n=>n==='@/features/preparation/domain/preparation'?prep:{}});
+const {abilityStates,abilityWallTitle,abilityErrorMessage,validateUse}=mod;const plain=x=>JSON.parse(JSON.stringify(x));
+const kit=[{name:'A',type:'active',useLimit:1,useScope:'game'},{name:'R',type:'interruption',useLimit:2,useScope:'round'},{name:'P',type:'passive',useLimit:null,useScope:null},{name:'F',type:'support',useLimit:null,useScope:null}];
+const uses=[{abilityIndex:0,roundId:'r1',roundSequence:1,periodLabel:'Semana'},{abilityIndex:1,roundId:'r1',roundSequence:1,periodLabel:'Semana'},{abilityIndex:1,roundId:'r2',roundSequence:2,periodLabel:'Semana'}];
+// #23: "por partida" counts every use; "por ronda" only the running period; passive never usable; no limit stays free.
+const [a,r,p,f]=plain(abilityStates(kit,uses,'r2'));
+assert.deepEqual([a.used,a.remaining,a.exhausted,a.usable,a.periods],[1,0,true,false,['Semana 1']]);
+assert.deepEqual([r.used,r.remaining,r.exhausted,r.usable,r.scope,r.periods],[1,1,false,true,'round',['Semana 1','Semana 2']]);
+assert.deepEqual([p.passive,p.usable,p.limit,p.remaining],[true,false,null,null]);
+assert.deepEqual([f.usable,f.remaining,f.exhausted],[true,null,false]);
+assert.equal(plain(abilityStates(kit,[],null)).some(s=>s.usable),false,'nothing usable without a running period');
+assert.equal(abilityWallTitle({emoji:'🦉',department:'Dirección',ability:'Visión Sistémica',periodLabel:'Semana',roundSequence:2}),'🦉 Dirección usó Visión Sistémica · Semana 2');
+assert.equal(abilityWallTitle({emoji:'',department:'Finanzas',ability:'X',periodLabel:'Ronda',roundSequence:1}),'Finanzas usó X · Ronda 1');
+assert.match(abilityErrorMessage({message:'Failed query',cause:{message:'ABILITY_QUOTA_EXHAUSTED'}}),/ya no tiene usos/);
+assert.equal(abilityErrorMessage(new Error('otra cosa')),null);
+for(const bad of [{gameId:'x',abilityIndex:0,operationId:'00000000-0000-0000-0000-000000000000'},{gameId:'00000000-0000-0000-0000-000000000000',abilityIndex:1.5,operationId:'00000000-0000-0000-0000-000000000000'},{gameId:'00000000-0000-0000-0000-000000000000',abilityIndex:0,operationId:'no'}])assert.throws(()=>validateUse(bad));
+console.log('PASS ability states (per game, per period, passive, free), wall title, Spanish messages, input validation');

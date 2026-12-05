@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 function load(file) {
@@ -51,7 +54,7 @@ async function main() {
   const institution = await require('./institution-fixture.cjs')(sql, [master, co, observer], master);
   await sql`INSERT INTO companies(id,name,created_by,institution_id) VALUES(${company},'Company',${master},${institution})`;
   await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
-  for (const [id, role] of [[master,'master'],[co,'co_master'],[observer,'observer']]) await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+  await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
   const module = name => load(base + '/src/features/' + name + '.ts');
   const games = module('games/repositories/game.repository');
   const lifecycle = module('games/repositories/game-lifecycle.repository');
@@ -115,7 +118,8 @@ async function main() {
   const second = concurrent.find(r => r.status === 'fulfilled').value.game.id;
   d = await read(second);
   assert.equal(d.definitions.length,3);assert(d.definitions.every(k => k.inherited));assert.equal(d.canEdit,true);
-  assert.equal((await prep.readPreparation(second,observer)).canEdit,false);
+  // #9 (D-52): the Observer no longer reads preparation at all (only Dashboard and Registros).
+  await assert.rejects(prep.readPreparation(second,observer));
   assert.deepEqual(await values(second,'preparation'),originalFinal);
   assert.equal((await values(second,'initial')).length,0);
   assert.equal((await periods.readPeriodConfiguration(second,master)).revision,1);
@@ -150,7 +154,7 @@ async function main() {
   assert.equal((await values(second,'initial')).length,4);
   const beforeReset = await values(second,'initial');
   const beforeSelection = await sql`SELECT kpi_definition_id,origin,required FROM game_kpis WHERE game_id=${second} ORDER BY kpi_definition_id`;
-  await lifecycle.resetGame(master,{gameId:second,operationId:randomUUID()});
+  await lifecycle.resetGame(master,{confirmName:await nameOf(second),gameId:second,operationId:randomUUID()});
   assert.equal((await values(second,'current')).length,0);
   assert.equal((await values(second,'initial')).length,0);
   assert.deepEqual(await values(second,'preparation'),beforeReset);

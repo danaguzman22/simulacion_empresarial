@@ -28,6 +28,7 @@ import {
 import {
   canReadPreparation,
   canWritePreparation,
+  isCampaignStaff,
   isPreparationEditable,
   normalizeValue,
   PreparationError,
@@ -272,11 +273,14 @@ export async function selectionContext(
   };
 }
 
+// "editors" (default): Master or Co-Master. "staff": also the Observer, only for what it may see (records, the
+// running period in the game header). Writing always needs an editor.
 export async function access(
   tx: Transaction,
   gameId: string,
   actorId: string,
-  write: boolean
+  write: boolean,
+  audience: "editors" | "staff" = "editors"
 ) {
   const [located] =
     await tx
@@ -352,9 +356,9 @@ export async function access(
 
   if (
     !found ||
-    !canReadPreparation(
-      found.role
-    ) ||
+    !(audience === "staff" && !write
+      ? isCampaignStaff(found.role)
+      : canReadPreparation(found.role)) ||
     (write &&
       !canWritePreparation(
         found.role

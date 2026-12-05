@@ -1,6 +1,7 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { gameStateSets, gameStateValues, gameKpiChanges, gameGoals, gameResults, gameSituations, gameRules, gameRuleExecutions } from "@/db/schema";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { gameStateSets, gameStateValues, gameKpiChanges, gameGoals, gameResults, gameSituations, gameRules, gameRuleExecutions, cardAbilityUses, gameRoleCards } from "@/db/schema";
+import { archetypeInfo, resolveArchetype } from "@/features/cards/domain/archetype";
 import { selectionContext, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { buildKpiSeries, type KpiDefinition, type SeriesPeriod, type StoredValue } from "../domain/kpi-series";
 import { buildGoalBoard } from "../domain/goal-board";
@@ -50,14 +51,24 @@ export async function readDashboardIndicators(tx: Transaction, game: { id: strin
       executedAt: gameRuleExecutions.executedAt }).from(gameRuleExecutions).innerJoin(gameRules, eq(gameRules.id, gameRuleExecutions.ruleId))
       .where(and(eq(gameRuleExecutions.gameId, game.id), eq(gameRuleExecutions.stateSetId, currentSet.id), eq(gameRules.visibility, "display")));
     const wallChanges = await tx.select({ id: gameKpiChanges.id, source: gameKpiChanges.source, roundId: gameKpiChanges.roundId, kpiDefinitionId: gameKpiChanges.kpiDefinitionId,
-      situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, createdAt: gameKpiChanges.createdAt })
+      situationId: gameKpiChanges.situationId, ruleExecutionId: gameKpiChanges.ruleExecutionId, before: gameKpiChanges.before, after: gameKpiChanges.after, createdAt: gameKpiChanges.createdAt,
+      adjustMode: gameKpiChanges.adjustMode, adjustAmount: gameKpiChanges.adjustAmount, publicReason: gameKpiChanges.publicReason })
       .from(gameKpiChanges).where(and(eq(gameKpiChanges.gameId, game.id), eq(gameKpiChanges.stateSetId, currentSet.id)));
+    // #23: ability uses of the departments (not undone, not discarded by a Reset). Only public card data: department,
+    // archetype emoji or visual identity, and the ability's name.
+    const abilityRows = await tx.select({ id: cardAbilityUses.id, roundId: cardAbilityUses.roundId, department: gameRoleCards.department, archetype: gameRoleCards.archetype,
+      visualIdentity: gameRoleCards.visualIdentity, ability: cardAbilityUses.abilityName, periodLabel: cardAbilityUses.periodLabel, roundSequence: cardAbilityUses.roundSequence, usedAt: cardAbilityUses.usedAt })
+      .from(cardAbilityUses).innerJoin(gameRoleCards, and(eq(gameRoleCards.id, cardAbilityUses.cardId), eq(gameRoleCards.gameId, cardAbilityUses.gameId), eq(gameRoleCards.campaignId, cardAbilityUses.campaignId)))
+      .where(and(eq(cardAbilityUses.gameId, game.id), isNull(cardAbilityUses.undoneAt), isNull(cardAbilityUses.discardedAt)));
     const stored = (raw: unknown): StoredValue => { const v = (raw ?? {}) as { value?: unknown; ordinalKey?: unknown };
       return { value: typeof v.value === "string" ? v.value : null, ordinalKey: typeof v.ordinalKey === "string" ? v.ordinalKey : null }; };
     wall = buildWall({ definitions, periods, periodLabel,
       situations: situations.map(x => ({ ...x, publishedAt: x.publishedAt.toISOString() })),
       ruleExecutions: ruleExecutions.map(x => ({ ...x, executedAt: x.executedAt.toISOString() })),
-      changes: wallChanges.map(c => ({ ...c, before: stored(c.before), after: stored(c.after), createdAt: c.createdAt.toISOString() })) });
+      changes: wallChanges.map(c => ({ ...c, before: stored(c.before), after: stored(c.after), createdAt: c.createdAt.toISOString() })),
+      abilityUses: abilityRows.map(u => { const archetype = resolveArchetype(u.archetype, u.visualIdentity);
+        return { id: u.id, roundId: u.roundId, emoji: archetype !== "ninguno" ? archetypeInfo[archetype].emoji : u.visualIdentity.trim().slice(0, 8), department: u.department || "Un departamento",
+          ability: u.ability, periodLabel: u.periodLabel, roundSequence: u.roundSequence, usedAt: u.usedAt.toISOString() }; }) });
   }
   return { kpis, goals: buildGoalBoard({ status: game.status, goals, definitions, current, storedResult: storedResult ?? null }), wall };
 }

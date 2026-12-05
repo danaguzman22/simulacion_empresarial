@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { remainingMilliseconds } from "@/features/rounds/domain/round";
 import { shouldRefreshOnExpiry } from "../domain/clock";
+import { textOnAccent } from "@/features/cards/domain/archetype";
 import type { readAssignedCard } from "../repositories/student.repository";
 type Clock = NonNullable<Awaited<ReturnType<typeof readAssignedCard>>>["clock"];
 function format(ms: number) {
@@ -12,7 +13,8 @@ function format(ms: number) {
 // Display only: the countdown starts from the server time and end time, and measures elapsed time with
 // performance.now(), so the browser's own clock never decides anything. Each server refresh restarts
 // the count from fresh data without remounting, so the component remembers which expiry it refreshed for.
-export function StudentClock({ clock, gameActive }: { clock: Clock; gameActive: boolean }) {
+// accent: the card's archetype color (pilot front); the text over it keeps AA contrast.
+export function StudentClock({ clock, gameActive, accent = "#38bdf8" }: { clock: Clock; gameActive: boolean; accent?: string }) {
   const router = useRouter();
   const server = Date.parse(clock.serverNow);
   const [time, setTime] = useState({ server, now: server });
@@ -30,12 +32,13 @@ export function StudentClock({ clock, gameActive }: { clock: Clock; gameActive: 
     refreshedEndsAt.current = period?.endsAt ?? null;
     router.refresh();
   }, [period, now, router]);
-  if (!period) return gameActive ? <p className="mt-4 text-slate-400">Ningún período en curso.</p> : null;
+  if (!period) return gameActive ? <p className="mt-4 text-sm text-[#9FB0C2]">Ningún período en curso.</p> : null;
   const remaining = remainingMilliseconds(period, now);
   const expired = period.status === "active" && remaining <= 0;
-  return <section className="mt-4 rounded-3xl border border-white/10 bg-white/5 p-6" aria-labelledby="student-clock-title">
-    <h2 id="student-clock-title" className="font-bold">{period.label}{period.name ? ` · ${period.name}` : ""}</h2>
-    <p role="timer" aria-label="Tiempo restante del período" className="my-2 font-mono text-4xl tabular-nums">{format(remaining)}</p>
-    <p className="text-sm text-slate-400">{expired ? "Tiempo cumplido. El período se cerrará en breve." : period.status === "paused" ? "En pausa." : "En curso."}</p>
+  return <section className="mt-4 flex flex-wrap items-center gap-3" aria-labelledby="student-clock-title">
+    <p className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-black tabular-nums" style={{ background: accent, color: textOnAccent(accent) }}>
+      <span id="student-clock-title">{period.label}{period.name ? ` · ${period.name}` : ""}</span><span aria-hidden>·</span>
+      <span role="timer" aria-label="Tiempo restante del período" className="font-mono text-base">{format(remaining)}</span></p>
+    <p className="text-sm text-[#9FB0C2]">{expired ? "Tiempo cumplido. El período se cerrará en breve." : period.status === "paused" ? "En pausa." : "En curso."}</p>
   </section>;
 }

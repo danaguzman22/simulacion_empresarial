@@ -13,7 +13,7 @@ export function GameFinishForm({ gameId }: { gameId: string }) {
   }}>
     <input type="hidden" name="gameId" value={gameId} />
     <input type="hidden" name="operationId" defaultValue="" />
-    <button type="submit" disabled={pending} className="rounded-xl bg-amber-300 px-4 py-2 font-bold text-slate-950 disabled:opacity-50">{pending ? "Finalizando…" : "Finalizar partida"}</button>
+    <button type="submit" disabled={pending} className="rounded-xl bg-amber-300 px-4 py-2 font-bold text-[#0B1620] disabled:opacity-50">{pending ? "Finalizando…" : "Finalizar partida"}</button>
     {state.error && <p role="alert" className="mt-3 text-sm text-red-300">{state.error}</p>}
     {state.success && <p role="status" className="mt-3 text-sm text-emerald-300">{state.success}</p>}
   </form>;

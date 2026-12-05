@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/db";
 import { gameRules,gameRuleEffects,gameRuleExecutions,gameKpiChanges,gameStateSets,gameStateValues,kpiDefinitions,rounds } from "@/db/schema";
 import { access,selectionContext,type Transaction } from "@/features/preparation/repositories/preparation.repository";
+import { canWritePreparation } from "@/features/preparation/domain/preparation";
 import { RuleError,validateRule,type RuleDefinition } from "../domain/rule";
 
 export async function assertNoRuleDependency(tx:Transaction,gameId:string|null,kpiId:string){
@@ -22,7 +23,7 @@ export async function validateGameRules(tx:Transaction,gameId:string,campaignId:
 }
 export async function mutateRule(actorId:string,input:{gameId:string;ruleId:string;operation:"create"|"update"|"delete";expectedRevision?:number;definition?:RuleDefinition;reason?:string;runtimeEffects?:Array<{kpiId:string;amount:string}>}){
  return db.transaction(async tx=>{
-  const {game,role}=await access(tx,input.gameId,actorId,true);if(role!=="master")throw new RuleError("Solo Master puede configurar reglas.");
+  const {game,role}=await access(tx,input.gameId,actorId,true);if(!canWritePreparation(role))throw new RuleError("Solo el Master o el Co-Master pueden configurar reglas.");
   const [prep]=await tx.select().from(gameStateSets).where(and(eq(gameStateSets.gameId,game.id),eq(gameStateSets.phase,"preparation"))).for("update");
   const runtime=["active","paused"].includes(game.status);
   if(!runtime&&(!["draft","ready"].includes(game.status)||!prep||prep.frozenAt))throw new RuleError("Las reglas solo se configuran antes de iniciar la partida.");
@@ -78,7 +79,7 @@ export async function readRules(gameId:string,actorId:string){
   const rules=await tx.select().from(gameRules).where(eq(gameRules.gameId,game.id)).orderBy(asc(gameRules.position),asc(gameRules.id));const effects=await tx.select().from(gameRuleEffects).where(eq(gameRuleEffects.gameId,game.id));
   const executions=await tx.select({execution:gameRuleExecutions,sequence:rounds.sequence,name:gameRules.name,message:gameRules.displayMessage}).from(gameRuleExecutions).innerJoin(rounds,eq(rounds.id,gameRuleExecutions.roundId)).innerJoin(gameRules,eq(gameRules.id,gameRuleExecutions.ruleId)).where(eq(gameRuleExecutions.gameId,game.id)).orderBy(asc(gameRuleExecutions.revision));
   const changes=await tx.select({change:gameKpiChanges,name:kpiDefinitions.name,unit:kpiDefinitions.unit}).from(gameKpiChanges).innerJoin(kpiDefinitions,eq(kpiDefinitions.id,gameKpiChanges.kpiDefinitionId)).where(and(eq(gameKpiChanges.gameId,game.id),eq(gameKpiChanges.source,"rule")));
-  return {gameId,canEditEffects:role==="master"&&["active","paused"].includes(game.status),canEdit:role==="master"&&["draft","ready"].includes(game.status)&&!!prep&&!prep.frozenAt,periodLabel:game.periodLabel??"Ronda",
+  return {gameId,canEditEffects:canWritePreparation(role)&&["active","paused"].includes(game.status),canEdit:canWritePreparation(role)&&["draft","ready"].includes(game.status)&&!!prep&&!prep.frozenAt,periodLabel:game.periodLabel??"Ronda",
    kpis:context.definitions.filter(d=>d.valueType==="numeric").map(d=>({id:d.id,name:d.name,unit:d.unit})),
    rules:rules.map(r=>({...r,createdAt:r.createdAt.toISOString(),updatedAt:r.updatedAt.toISOString(),effects:effects.filter(e=>e.ruleId===r.id).map(e=>({kpiId:e.kpiDefinitionId,amount:e.amount}))})),
    executions:executions.map(({execution:e,sequence,name,message})=>({id:e.id,name,message,sequence,reason:e.reason,executedAt:e.executedAt.toISOString(),effects:changes.filter(c=>c.change.ruleExecutionId===e.id).map(({change:c,name,unit})=>({id:c.id,name,unit,amount:c.amount!,before:(c.before as {value:string}).value,after:(c.after as {value:string}).value}))}))};

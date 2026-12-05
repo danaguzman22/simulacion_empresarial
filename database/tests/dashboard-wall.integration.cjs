@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 let sessionActor=null;
 const cache = new Map();
@@ -53,7 +56,7 @@ async function main() {
  const institution=await require('./institution-fixture.cjs')(sql,[master,observer,participant],master);
  await sql`INSERT INTO companies(id,name,created_by,institution_id) VALUES(${company},'Wall',${master},${institution})`;
  await sql`INSERT INTO campaigns(id,company_id,name,created_by) VALUES(${campaign},${company},'Campaign',${master})`;
- for(const [id,role] of [[master,'master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role) VALUES(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[observer,'observer']]);
  const module=name=>load(base+'/src/features/'+name+'.ts');
  const games=module('games/repositories/game.repository'),start=module('games/repositories/start-game.repository'),lifecycle=module('games/repositories/game-lifecycle.repository');
  const prep=module('preparation/repositories/preparation.repository'),manage=module('preparation/repositories/kpi-management.repository'),periods=module('rounds/repositories/period-configuration.repository');
@@ -108,7 +111,7 @@ async function main() {
  console.log('PASS wall: Master notice, visible situation and rule, Master change; Master-only items, card texts and actors never travel; same wall for every viewer');
 
  // A Reset discards the run: the wall starts empty again.
- await lifecycle.resetGame(master,{gameId:game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(game),gameId:game,operationId:randomUUID()});
  assert.deepEqual(JSON.parse(JSON.stringify((await dashboards.readDashboard(game,master)).wall)),[]);
  console.log('PASS wall after Reset: discarded notices never show');
 }

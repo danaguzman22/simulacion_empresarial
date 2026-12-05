@@ -239,6 +239,55 @@
       "when": 1795114801760,
       "tag": "0033_section_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795359214899,
+      "tag": "0034_nexus_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795585400163,
+      "tag": "0035_card_archetype",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1795626753462,
+      "tag": "0036_assignment_candidates",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1795667341052,
+      "tag": "0037_game_create_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796343146358,
+      "tag": "0038_campaign_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796363492532,
+      "tag": "0039_card_ability_uses",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796370416150,
+      "tag": "0040_kpi_adjustments",
+      "breakpoints": true
     }
   ]
 }

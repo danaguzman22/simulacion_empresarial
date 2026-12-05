@@ -106,7 +106,7 @@ const emptyFields: KpiFields = {
 };
 
 const inputClass =
-  "w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2 text-white focus:outline-2 focus:outline-sky-400";
+  "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-[#E6EDF3] focus:outline-2 focus:outline-[#7DD3FC]";
 
 export function KpiDefinitionForm({
   gameId,
@@ -315,12 +315,12 @@ export function KpiDefinitionForm({
   }
 
   return (
-    <details className="mt-6 rounded-2xl border border-white/10 p-5">
+    <details className="mt-6 rounded-2xl border border-[#2F3D4C] p-5">
       <summary className="cursor-pointer font-bold">
         Crear KPI y agregarlo a esta partida
       </summary>
 
-      <p className="mt-3 text-sm text-slate-400">
+      <p className="mt-3 text-sm text-[#9FB0C2]">
         La definición queda disponible
         en el catálogo de la campaña,
         pero se asocia inicialmente solo
@@ -462,7 +462,7 @@ export function KpiDefinitionForm({
             )}
 
             {!isCustom && (
-              <p className="text-sm text-slate-400">
+              <p className="text-sm text-[#9FB0C2]">
                 Tipo:{" "}
                 {fields.valueType ===
                 "numeric"
@@ -497,13 +497,13 @@ export function KpiDefinitionForm({
                   }
                   className={`${inputClass} mt-1 ${
                     !isCustom
-                      ? "cursor-not-allowed text-slate-400"
+                      ? "cursor-not-allowed text-[#9FB0C2]"
                       : ""
                   }`}
                 />
 
                 {!isCustom && (
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="mt-1 block text-xs text-[#9FB0C2]">
                     Se genera
                     automáticamente
                     para evitar
@@ -595,13 +595,13 @@ export function KpiDefinitionForm({
 
             {fields.valueType ===
               "ordinal" && (
-              <div className="space-y-3 rounded-xl border border-white/10 p-4">
+              <div className="space-y-3 rounded-xl border border-[#2F3D4C] p-4">
                 <div>
                   <p className="font-bold">
                     Niveles
                   </p>
 
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-[#9FB0C2]">
                     Se guardan con
                     una clave estable,
                     pero el usuario ve
@@ -631,7 +631,7 @@ export function KpiDefinitionForm({
                         placeholder="clave"
                         className={`${inputClass} ${
                           !isCustom
-                            ? "cursor-not-allowed text-slate-400"
+                            ? "cursor-not-allowed text-[#9FB0C2]"
                             : ""
                         }`}
                         onChange={(
@@ -658,7 +658,7 @@ export function KpiDefinitionForm({
                         placeholder="Etiqueta"
                         className={`${inputClass} ${
                           !isCustom
-                            ? "cursor-not-allowed text-slate-400"
+                            ? "cursor-not-allowed text-[#9FB0C2]"
                             : ""
                         }`}
                         onChange={(
@@ -697,7 +697,7 @@ export function KpiDefinitionForm({
                     onClick={
                       addOrdinalOption
                     }
-                    className="rounded-xl border border-white/10 px-3 py-2 text-sm"
+                    className="rounded-xl border border-[#2F3D4C] px-3 py-2 text-sm"
                   >
                     + Agregar nivel
                   </button>
@@ -731,7 +731,7 @@ export function KpiDefinitionForm({
 
             {fields.key ===
               "inventory_level" && (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#9FB0C2]">
                 Inventario se
                 registra como nivel:
                 Crítico, Bajo,
@@ -763,7 +763,7 @@ export function KpiDefinitionForm({
               disabled={
                 pending
               }
-              className="rounded-xl bg-white px-4 py-2 font-bold text-slate-950 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="rounded-xl bg-[#38BDF8] px-4 py-2 font-bold text-[#0B1620] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#7DD3FC]"
             >
               {pending
                 ? "Guardando..."

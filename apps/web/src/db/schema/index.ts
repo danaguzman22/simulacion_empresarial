@@ -20,4 +20,7 @@ export * from "./game-rules";
 export * from "./role-cards";
 export * from "./game-card-assignments";
 export * from "./institutions";
+export * from "./nexus-admin";
 export * from "./card-secret-reveals";
+export * from "./campaign-role-changes";
+export * from "./card-ability-uses";

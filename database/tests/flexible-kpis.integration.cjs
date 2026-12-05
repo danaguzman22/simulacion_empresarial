@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 let legacy = true;
@@ -42,7 +45,7 @@ async function main() {
  for(const f of fs.readdirSync(root+'/database/migrations').filter(f=>f.endsWith('.sql')&&Number(f.slice(0,4))<22).sort())await migrate(f);
  const master=randomUUID(),co=randomUUID(),observer=randomUUID(),company=randomUUID(),campaign=randomUUID();for(const id of [master,co,observer])await sql`INSERT INTO auth.users VALUES(${id},'flexible@test.test','{}')`;
  await sql`INSERT INTO companies(id,name,created_by)VALUES(${company},'Company',${master})`;await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;
- for(const [id,role]of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${campaign},${id},${role})`;
+ await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
  let games,prep,manage,start,lifecycle,rounds,periods,goals,operational,configure;
  function modules(){const m=name=>load(base+'/src/features/'+name+'.ts');games=m('games/repositories/game.repository');prep=m('preparation/repositories/preparation.repository');manage=m('preparation/repositories/kpi-management.repository');start=m('games/repositories/start-game.repository');lifecycle=m('games/repositories/game-lifecycle.repository');rounds=m('rounds/repositories/round.repository');periods=m('rounds/repositories/period-configuration.repository');goals=m('goals/repositories/goal.repository');operational=m('kpis/repositories/game-kpi.repository');if(!legacy)configure=m('preparation/repositories/configure-source-kpi.repository');}
  modules();
@@ -104,12 +107,12 @@ async function main() {
  await start.startGame(master,await request(second));assert.deepEqual(await rows(second,'initial'),configured);assert.deepEqual(await rows(second,'current'),configured);assert.equal(configured.length,3);
  await assert.rejects(config(second,a,false));await assert.rejects(sql`UPDATE game_kpis SET origin='redefined' WHERE game_id=${second} AND kpi_definition_id=${a}`);
  const roundId=await roundAction(second,'start');const controls=await operational.readGameKpiControls(second,master);await operational.updateGameKpi(master,{gameId:second,operationId:randomUUID(),kpiDefinitionId:a,roundId,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'123'});
- await lifecycle.resetGame(master,{gameId:second,operationId:randomUUID()});assert.deepEqual(await rows(second,'preparation'),configured);assert.deepEqual(await sql`SELECT kpi_definition_id,origin,required FROM game_kpis WHERE game_id=${second} ORDER BY kpi_definition_id`,associations);assert.equal((await rows(second,'initial')).length,0);assert.equal((await rows(second,'current')).length,0);assert.equal((await read(second)).canEdit,true);
+ await lifecycle.resetGame(master,{confirmName:await nameOf(second),gameId:second,operationId:randomUUID()});assert.deepEqual(await rows(second,'preparation'),configured);assert.deepEqual(await sql`SELECT kpi_definition_id,origin,required FROM game_kpis WHERE game_id=${second} ORDER BY kpi_definition_id`,associations);assert.equal((await rows(second,'initial')).length,0);assert.equal((await rows(second,'current')).length,0);assert.equal((await read(second)).canEdit,true);
  await start.startGame(master,await request(second));assert.deepEqual(await rows(second,'current'),configured);await finish(second);
  const input={gameId:second,operationId:randomUUID()};const third=(await lifecycle.restartCompletedGame(master,input)).gameId;assert.equal((await lifecycle.restartCompletedGame(master,input)).gameId,third);assert((await read(third)).definitions.every(k=>k.origin==='inherited'));assert.equal((await read(third)).definitions.length,3);assert(!(await read(third)).definitions.some(k=>k.id===c));assert.deepEqual(await rows(first,'final'),finalBefore);
  const configInput={...await request(third),kpiId:a,included:true,origin:'redefined',value:'9'};const concurrent=await Promise.allSettled([configure.configureSourceKpi(master,configInput),configure.configureSourceKpi(co,{...configInput,operationId:randomUUID(),value:'10'})]);assert.equal(concurrent.filter(r=>r.status==='fulfilled').length,1);
  const winner=concurrent[0].status==='fulfilled';if(winner)assert.equal((await configure.configureSourceKpi(master,configInput)).replayed,true);
- await lifecycle.deleteGame(master,{gameId:third,operationId:randomUUID()});
+ await lifecycle.deleteGame(master,{confirmName:await nameOf(third),gameId:third,operationId:randomUUID()});
  const gameCount=(await sql`SELECT count(*)::int n FROM games`)[0].n;await sql.unsafe("CREATE FUNCTION fail_flexible_copy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.source_state_set_id IS NOT NULL THEN RAISE EXCEPTION 'copy failed'; END IF; RETURN NEW; END $$;CREATE TRIGGER fail_flexible_copy BEFORE INSERT ON game_state_sets FOR EACH ROW EXECUTE FUNCTION fail_flexible_copy();");await assert.rejects(create());assert.equal((await sql`SELECT count(*)::int n FROM games`)[0].n,gameCount);await sql.unsafe('DROP TRIGGER fail_flexible_copy ON game_state_sets;DROP FUNCTION fail_flexible_copy();');
  const creates=await Promise.allSettled([create(),create(co)]);assert.equal(creates.filter(r=>r.status==='fulfilled').length,1);
  console.log('PASS: real 0021 -> 0022 backfill without snapshot/value/audit changes; include/exclude/reinclude; numeric/ordinal redefine/inherit; new KPI; goals; start selected configuration; operational changes; exact reset; restart/campaign shared successor; immutable history; roles; concurrent writes/creation; rollback.');

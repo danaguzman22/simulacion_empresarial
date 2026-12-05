@@ -1,0 +1,39 @@
+/* #129: the hero's background image. Phone: behind the title, fading down before the paragraph. PC: right side,
+   full height, with a long fade to the left (behind the paragraph) and at top and bottom. The text stays on top and
+   readable thanks to the same gradient darkening the image (no box). */
+.hero { position: relative; overflow: hidden; }
+.image { position: absolute; left: 0; right: 0; top: 0; height: 290px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 35%, transparent 100%); }
+.image img { object-fit: cover; object-position: 50% 55%; }
+.shade { position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(18, 26, 36, 0.2) 0%, rgba(18, 26, 36, 0.55) 70%, rgba(18, 26, 36, 0.95) 100%); }
+.content { position: relative; padding-top: 36px; padding-bottom: 40px; }
+.text { max-width: 36rem; }
+/* The logotype is a 1036 x 278 raster: never wider than 500 px so it stays sharp on high-density screens. */
+.logo { width: min(300px, 78%); height: auto; margin-top: 0.35rem; }
+@media (min-width: 768px) {
+  .hero { min-height: max(540px, 38vw); display: flex; align-items: center; }
+  .image { left: auto; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); width: 73%; height: auto; aspect-ratio: 1536 / 800;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
+    -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .image img { object-position: 50% 50%; }
+  .shade { background: linear-gradient(90deg, rgba(18, 26, 36, 0.9) 0%, rgba(18, 26, 36, 0.45) 22%, rgba(18, 26, 36, 0) 40%); }
+  .content { padding-top: 64px; padding-bottom: 64px; width: 100%; }
+  .text { max-width: 30rem; }
+  .logo { width: min(500px, 100%); }
+}
+.stripes { background: repeating-linear-gradient(115deg, rgba(125, 211, 252, 0) 0 46px, rgba(125, 211, 252, 0.1) 46px 52px, rgba(125, 211, 252, 0) 52px 120px); mix-blend-mode: screen; }
+/* With a session: a short welcome that fills the window, same night-office image, fading at the four borders, and
+   darkened in the middle so the centered text reads without a box. */
+.welcome { position: relative; overflow: hidden; flex: 1; display: flex; align-items: center; justify-content: center; }
+.welcomeImage { position: absolute; inset: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 18%, #000 82%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
+  -webkit-mask-composite: source-in; mask-composite: intersect; }
+.welcomeImage img { object-fit: cover; object-position: 50% 55%; }
+.welcomeShade { position: absolute; inset: 0;
+  background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(18, 26, 36, 0.82) 0%, rgba(18, 26, 36, 0.6) 55%, rgba(18, 26, 36, 0.3) 100%); }
+.welcomeContent { position: relative; width: 100%; max-width: 32rem; padding: 48px 16px; text-align: center; }
+.welcomeLogo { width: min(340px, 82%); height: auto; margin: 0 auto; }

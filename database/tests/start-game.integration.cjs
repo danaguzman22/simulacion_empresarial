@@ -1,4 +1,5 @@
 const fs = require("fs");
+const {addRoles}=require('./campaign-roles-fixture.cjs');
 const path = require("path");
 const vm = require("vm");
 const assert = require("node:assert/strict");
@@ -16,6 +17,8 @@ if (!url) throw new Error("Set PREPARATION_TEST_URL to a disposable local Postgr
 const parsed = new URL(url);
 if (parsed.hostname !== "127.0.0.1" || !parsed.pathname.startsWith("/preparation_")) throw new Error("Only local preparation_* test databases are allowed");
 const sql = postgres(url, { prepare: false, max: 8, onnotice: () => {} });
+// #107: deleting or resetting a game needs its name typed; tests pass the real one.
+const nameOf = async id => (await sql`select name from games where id=${id}`)[0]?.name;
 const db = drizzle(sql);
 const cache = new Map();
 function load(file) {
@@ -46,7 +49,7 @@ async function main(){
  const repo=load(base+'/src/features/games/repositories/start-game.repository.ts'),prep=load(base+'/src/features/preparation/repositories/preparation.repository.ts'),manage=load(base+'/src/features/preparation/repositories/kpi-management.repository.ts'),lifecycle=load(base+'/src/features/games/repositories/game-lifecycle.repository.ts');
  const roundsRepo=load(base+'/src/features/rounds/repositories/round.repository.ts'),kpiRepo=load(base+'/src/features/kpis/repositories/game-kpi.repository.ts');
  const periods=load(base+"/src/features/rounds/repositories/period-configuration.repository.ts");
- async function fixture(){const campaign=randomUUID(),game=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;for(const [id,role] of [[master,'master'],[co,'co_master'],[observer,'observer']])await sql`INSERT INTO campaign_members(campaign_id,profile_id,role)VALUES(${campaign},${id},${role})`;await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${game},${campaign},0,'Game')`;
+ async function fixture(){const campaign=randomUUID(),game=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${campaign},${company},'Campaign',${master})`;await addRoles(sql,campaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);await sql`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${game},${campaign},0,'Game')`;
  await periods.savePeriodConfiguration(master,{gameId:game,operationId:randomUUID(),expectedRevision:0,count:6,label:'Semana',durationSeconds:1230});
  for(const definition of [{key:'cash',name:'Fondos',unit:'ARS',precision:2,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]},{key:'inventory',name:'Inventario',unit:'nivel',precision:0,required:true,allowsNegative:false,valueType:'ordinal',ordinalOptions:[{key:'low',label:'Bajo',position:0},{key:'medium',label:'Medio',position:1}]}]){const d=await prep.readPreparation(game,master);await manage.mutateKpi(master,{gameId:game,operationId:randomUUID(),expectedRevision:d.revision,catalogToken:d.catalogToken,operation:'create_kpi',definition});}return {game,campaign};}
  async function request(game){const d=await prep.readPreparation(game,master);return {gameId:game,operationId:randomUUID(),expectedRevision:d.revision,catalogToken:d.catalogToken,expectedPeriodRevision:(await periods.readPeriodConfiguration(game,master)).revision};}
@@ -57,7 +60,8 @@ async function main(){
  let setup=await setupRepo.readGameSetup(s69.game,master);assert.equal(setup.complete.kpis,false);assert.equal(setup.complete.tiempos,true);assert(setup.missing.some(m=>/^KPIs: .*obligatorios/.test(m)));
  for(const tab of ['metas','reglas','fichas','equipos'])assert.equal(setup.complete[tab],false);
  await fill(s69.game);setup=await setupRepo.readGameSetup(s69.game,master);assert.equal(setup.complete.kpis,true);assert.deepEqual([...setup.missing],[]);
- assert((await setupRepo.readGameSetup(s69.game,observer)).missing.some(m=>/Solo Master o Co-Master/.test(m)),'observer reads the summary but cannot start');
+ // #9 (D-52): the Observer has no preparation: no setup summary at all.
+ await assert.rejects(setupRepo.readGameSetup(s69.game,observer),'the observer gets no setup summary');
  await assert.rejects(setupRepo.readGameSetup(s69.game,randomUUID()),'non-members get no summary');
  console.log('PASS #69 setup summary: tab completion, missing items, observer cannot start, outsiders denied');
  await assert.rejects(repo.startGame(observer,await request(a.game)));
@@ -66,10 +70,11 @@ async function main(){
  await assert.rejects(repo.startGame(master,await request(a.game)));
  const states=await sql`SELECT * FROM game_state_sets WHERE game_id=${a.game}`;assert.equal(states.length,3);const initial=states.find(s=>s.phase==='initial'),current=states.find(s=>s.phase==='current'),preparation=states.find(s=>s.phase==='preparation');assert(initial.frozen_at);assert(preparation.frozen_at);assert.equal(current.frozen_at,null);
  const iv=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${initial.id} ORDER BY kpi_definition_id`;const cv=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${current.id} ORDER BY kpi_definition_id`;assert.deepEqual(iv,cv);assert(iv.some(v=>v.ordinal_key==='medium'));assert(iv.some(v=>v.value==='35.5'));
- assert((await repo.readGameLifecycle(a.game,observer)).snapshots.every(s=>s.values.some(v=>v.value==='Medio')));
+ // #9 (D-52): the frozen states (Control tab) are for Master and Co-Master; the Observer does not read them.
+ assert((await repo.readGameLifecycle(a.game,co)).snapshots.every(s=>s.values.some(v=>v.value==='Medio')));await assert.rejects(repo.readGameLifecycle(a.game,observer));
  let controls=await kpiRepo.readGameKpiControls(a.game,master);assert.equal(controls.canEdit,false);const periodRows=await roundsRepo.readRounds(a.game,master);const first=periodRows.rounds[0];await roundsRepo.mutateRound(master,{gameId:a.game,roundId:first.id,operation:'start',operationId:randomUUID(),expectedRevision:first.revision});controls=await kpiRepo.readGameKpiControls(a.game,master);assert.equal(controls.canEdit,true);const cash=controls.kpis.find(k=>k.name==='Fondos'),inventory=controls.kpis.find(k=>k.name==='Inventario');assert(cash&&inventory);
  const cashChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:cash.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'30'};await kpiRepo.updateGameKpi(master,cashChange);assert.equal((await kpiRepo.updateGameKpi(master,cashChange)).replayed,true);await assert.rejects(kpiRepo.updateGameKpi(master,{...cashChange,operationId:randomUUID(),rawValue:'31'}));
- controls=await kpiRepo.readGameKpiControls(a.game,co);const inventoryChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:inventory.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'low'};await kpiRepo.updateGameKpi(co,inventoryChange);assert.equal((await kpiRepo.readGameKpiControls(a.game,observer)).canEdit,false);
+ controls=await kpiRepo.readGameKpiControls(a.game,co);const inventoryChange={gameId:a.game,operationId:randomUUID(),kpiDefinitionId:inventory.id,roundId:first.id,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'low'};await kpiRepo.updateGameKpi(co,inventoryChange);await assert.rejects(kpiRepo.readGameKpiControls(a.game,observer));
  const updatedCurrent=await sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=${current.id} ORDER BY kpi_definition_id`;assert(updatedCurrent.some(v=>v.value==='30'));assert(updatedCurrent.some(v=>v.ordinal_key==='low'));assert((await sql`SELECT value FROM game_state_values WHERE state_set_id=${initial.id} AND value IS NOT NULL`)[0].value!=='30');assert.equal((await sql`SELECT count(*)::int n FROM game_kpi_changes WHERE game_id=${a.game}`)[0].n,2);
  await assert.rejects(sql`UPDATE game_state_values SET value=99 WHERE state_set_id=${initial.id} AND value IS NOT NULL`);
  await assert.rejects(sql`UPDATE game_state_values SET value=99 WHERE state_set_id=${preparation.id} AND value IS NOT NULL`);
@@ -84,7 +89,7 @@ async function main(){
  await assert.rejects(sql`UPDATE games SET status='active',started_at=now() WHERE id=${b.game}`);
  await repo.startGame(co,await request(b.game));
  const resetGame=await fixture();let resetData=await prep.readPreparation(resetGame.game,master);await manage.mutateKpi(master,{gameId:resetGame.game,operationId:randomUUID(),expectedRevision:resetData.revision,catalogToken:resetData.catalogToken,operation:'create_kpi',definition:{key:'lead_time',name:'Lead Time',unit:'semanas',precision:1,required:true,allowsNegative:false,valueType:'numeric',ordinalOptions:[]}});resetData=await prep.readPreparation(resetGame.game,master);await prep.writePreparation(master,{...await request(resetGame.game),operation:'save_values',sourceId:null,values:Object.fromEntries(resetData.definitions.map(k=>[k.id,k.key==='lead_time'?'30':k.valueType==='numeric'?'35':'medium']))});await repo.startGame(master,await request(resetGame.game));
- await lifecycle.resetGame(master,{gameId:resetGame.game,operationId:randomUUID()});
+ await lifecycle.resetGame(master,{confirmName:await nameOf(resetGame.game),gameId:resetGame.game,operationId:randomUUID()});
  const afterResetStates=await sql`SELECT phase,frozen_at FROM game_state_sets WHERE game_id=${resetGame.game} ORDER BY phase`;assert.deepEqual(afterResetStates.map(s=>s.phase),['preparation']);assert.equal(afterResetStates[0].frozen_at,null);assert.equal((await prep.readPreparation(resetGame.game,master)).canEdit,true);assert.equal((await sql`SELECT count(*)::int n FROM rounds WHERE game_id=${resetGame.game}`)[0].n,0);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${resetGame.game} AND phase='final'`)[0].n,0);
 
  const editable=await prep.readPreparation(resetGame.game,master);
@@ -101,13 +106,13 @@ async function main(){
  const op=game=>({gameId:game,operationId:randomUUID()});
  const valuesOf=async(game,phase)=>sql`SELECT kpi_definition_id,value,ordinal_key FROM game_state_values WHERE state_set_id=(SELECT id FROM game_state_sets WHERE game_id=${game} AND phase=${phase}) ORDER BY kpi_definition_id`;
  await sql`UPDATE games SET status='active' WHERE id=${a.game}`;
- await assert.rejects(lifecycle.deleteGame(master,op(a.game)));await assert.rejects(lifecycle.resetGame(master,op(a.game)));
- await completeRounds(a.game);assert.equal((await repo.readGameLifecycle(a.game,master)).canFinish,true);assert.equal((await repo.readGameLifecycle(a.game,observer)).canFinish,false);
+ await assert.rejects(lifecycle.deleteGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));await assert.rejects(lifecycle.resetGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));
+ await completeRounds(a.game);assert.equal((await repo.readGameLifecycle(a.game,master)).canFinish,true);await assert.rejects(repo.readGameLifecycle(a.game,observer));
  await assert.rejects(lifecycle.finishGame(observer,op(a.game)));const finishInput=op(a.game);await lifecycle.finishGame(master,finishInput);assert.equal((await lifecycle.finishGame(master,finishInput)).replayed,true);
  assert.equal((await sql`SELECT status FROM games WHERE id=${a.game}`)[0].status,'completed');assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);assert.deepEqual(await valuesOf(a.game,'initial'),iv);
  assert((await sql`SELECT frozen_at FROM game_state_sets WHERE game_id=${a.game} AND phase IN ('current','final')`).every(r=>r.frozen_at));
- await assert.rejects(lifecycle.deleteGame(master,op(a.game)));await assert.rejects(lifecycle.resetGame(master,op(a.game)));
- const deleteFuture=op(other);assert.equal((await lifecycle.deleteGame(master,deleteFuture)).campaignId,a.campaign);assert.equal((await lifecycle.deleteGame(master,deleteFuture)).replayed,true);
+ await assert.rejects(lifecycle.deleteGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));await assert.rejects(lifecycle.resetGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));
+ const deleteFuture=op(other);assert.equal((await lifecycle.deleteGame(master,{...deleteFuture,confirmName:await nameOf(deleteFuture.gameId)})).campaignId,a.campaign);assert.equal((await lifecycle.deleteGame(master,{...deleteFuture,confirmName:await nameOf(deleteFuture.gameId)})).replayed,true);
  assert.equal((await sql`SELECT game_id FROM game_lifecycle_changes WHERE operation_id=${deleteFuture.operationId}`)[0].game_id,null);
  // Completed restart copies FINAL, including operational changes, never INITIAL/current.
  const successorInput=op(a.game);const next=await lifecycle.restartCompletedGame(master,successorInput);assert.equal((await lifecycle.restartCompletedGame(master,successorInput)).gameId,next.gameId);
@@ -118,21 +123,64 @@ async function main(){
  let nextRounds=await roundsRepo.readRounds(next.gameId,master);let nextRound=nextRounds.rounds[0];await roundsRepo.mutateRound(master,{gameId:next.gameId,roundId:nextRound.id,operation:'start',operationId:randomUUID(),expectedRevision:nextRound.revision});
  for(const type of ['numeric','ordinal']){const d=await kpiRepo.readGameKpiControls(next.gameId,master);const k=d.kpis.find(k=>k.valueType===type);await kpiRepo.updateGameKpi(master,{gameId:next.gameId,operationId:randomUUID(),kpiDefinitionId:k.id,roundId:nextRound.id,expectedRevision:d.revision,expectedRoundRevision:d.activeRoundRevision,rawValue:type==='numeric'?'7010':'medium'});}
  assert.notDeepEqual(await valuesOf(next.gameId,'current'),await valuesOf(next.gameId,'initial'));
- const beforeSuccessorReset=await valuesOf(next.gameId,'initial');await lifecycle.resetGame(master,op(next.gameId));assert.equal((await prep.readPreparation(next.gameId,master)).canEdit,true);assert.deepEqual(await valuesOf(next.gameId,'preparation'),beforeSuccessorReset);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${next.gameId} AND phase<>'preparation'`)[0].n,0);assert.equal((await sql`SELECT count(*)::int n FROM game_kpi_changes WHERE game_id=${next.gameId}`)[0].n,0);
+ const beforeSuccessorReset=await valuesOf(next.gameId,'initial');await lifecycle.resetGame(master,{...op(next.gameId),confirmName:await nameOf(next.gameId)});assert.equal((await prep.readPreparation(next.gameId,master)).canEdit,true);assert.deepEqual(await valuesOf(next.gameId,'preparation'),beforeSuccessorReset);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${next.gameId} AND phase<>'preparation'`)[0].n,0);assert.equal((await sql`SELECT count(*)::int n FROM game_kpi_changes WHERE game_id=${next.gameId}`)[0].n,0);
  await repo.startGame(master,await request(next.gameId));
  // A previous game remains protected; context flags alone do not grant deletion.
- await assert.rejects(lifecycle.resetGame(master,op(a.game)));await assert.rejects(lifecycle.deleteGame(master,op(a.game)));
+ await assert.rejects(lifecycle.resetGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));await assert.rejects(lifecycle.deleteGame(master,{...op(a.game),confirmName:await nameOf(a.game)}));
  await assert.rejects(sql.begin(async tx=>{await tx`SELECT set_config('nexus.lifecycle_operation','delete',true),set_config('nexus.lifecycle_game_id',${next.gameId},true)`;await tx`DELETE FROM game_preparation_changes WHERE state_set_id IN (SELECT id FROM game_state_sets WHERE game_id=${next.gameId})`;}));
  // Evaluation reset with changed numeric/ordinal current, then start without duplicating snapshots.
- await completeRounds(next.gameId);const resetInput=op(next.gameId);const nextInitial=await valuesOf(next.gameId,'initial');await lifecycle.resetGame(master,resetInput);assert.equal((await lifecycle.resetGame(master,resetInput)).replayed,true);assert.deepEqual(await valuesOf(next.gameId,'preparation'),nextInitial);assert.equal((await prep.readPreparation(next.gameId,master)).canEdit,true);assert.equal((await valuesOf(next.gameId,'current')).length,0);assert.equal((await valuesOf(next.gameId,'initial')).length,0);await repo.startGame(master,await request(next.gameId));assert.deepEqual(await valuesOf(next.gameId,'current'),nextInitial);
- const deleteActive=op(next.gameId);await lifecycle.deleteGame(master,deleteActive);assert.equal((await sql`SELECT count(*)::int n FROM games WHERE id=${next.gameId}`)[0].n,0);assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);
+ await completeRounds(next.gameId);const resetInput=op(next.gameId);const nextInitial=await valuesOf(next.gameId,'initial');await lifecycle.resetGame(master,{...resetInput,confirmName:await nameOf(resetInput.gameId)});assert.equal((await lifecycle.resetGame(master,{...resetInput,confirmName:await nameOf(resetInput.gameId)})).replayed,true);assert.deepEqual(await valuesOf(next.gameId,'preparation'),nextInitial);assert.equal((await prep.readPreparation(next.gameId,master)).canEdit,true);assert.equal((await valuesOf(next.gameId,'current')).length,0);assert.equal((await valuesOf(next.gameId,'initial')).length,0);await repo.startGame(master,await request(next.gameId));assert.deepEqual(await valuesOf(next.gameId,'current'),nextInitial);
+ const deleteActive=op(next.gameId);await lifecycle.deleteGame(master,{...deleteActive,confirmName:await nameOf(deleteActive.gameId)});assert.equal((await sql`SELECT count(*)::int n FROM games WHERE id=${next.gameId}`)[0].n,0);assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);
  const deletionAudit=(await sql`SELECT * FROM game_lifecycle_changes WHERE operation_id=${deleteActive.operationId}`)[0];assert.equal(deletionAudit.game_id,null);assert.equal(deletionAudit.details.subjectGameId,next.gameId);
  await assert.rejects(sql`UPDATE game_lifecycle_changes SET details='{}' WHERE operation_id=${deleteActive.operationId}`);await assert.rejects(sql`DELETE FROM game_lifecycle_changes WHERE operation_id=${deleteActive.operationId}`);
  // Rollback must restore all children if the final DELETE fails.
  const rollback=await fixture();await fill(rollback.game);await repo.startGame(master,await request(rollback.game));
  await sql.unsafe("CREATE FUNCTION test_delete_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'late delete failure'; END $$; CREATE TRIGGER test_delete_failure BEFORE DELETE ON games FOR EACH ROW EXECUTE FUNCTION test_delete_failure();");
- await assert.rejects(lifecycle.deleteGame(master,op(rollback.game)));assert.equal((await sql`SELECT count(*)::int n FROM rounds WHERE game_id=${rollback.game}`)[0].n,6);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${rollback.game}`)[0].n,3);
+ await assert.rejects(lifecycle.deleteGame(master,{...op(rollback.game),confirmName:await nameOf(rollback.game)}));assert.equal((await sql`SELECT count(*)::int n FROM rounds WHERE game_id=${rollback.game}`)[0].n,6);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${rollback.game}`)[0].n,3);
  await sql.unsafe('DROP TRIGGER test_delete_failure ON games; DROP FUNCTION test_delete_failure();');
+
+ // #107: deleting or resetting a game needs its name typed; the server checks it under the lock.
+ const named=await fixture(),count=async(q)=>(await q)[0].n;
+ for(const confirmName of [undefined,'','Gam','Game 2','Juego',null])await assert.rejects(lifecycle.deleteGame(master,{...op(named.game),confirmName}),/Escribí el nombre de la partida/);
+ assert.equal(await count(sql`select count(*)::int n from games where id=${named.game}`),1,'a wrong name deletes nothing');
+ assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${named.game}`),0,'and audits nothing');
+ await assert.rejects(lifecycle.deleteGame(co,{...op(named.game),confirmName:'Game'}),/Solo el Master/);
+ await fill(named.game);await repo.startGame(master,await request(named.game));
+ await assert.rejects(lifecycle.resetGame(master,{...op(named.game),confirmName:'Otra partida'}),/Escribí el nombre de la partida/);
+ assert.equal((await sql`select status::text s from games where id=${named.game}`)[0].s,'active','a wrong name resets nothing');
+ await lifecycle.resetGame(master,{...op(named.game),confirmName:'  GAME '});
+ assert.notEqual((await sql`select status::text s from games where id=${named.game}`)[0].s,'active','case and extra spaces do not matter');
+ assert.equal((await lifecycle.deleteGame(master,{...op(named.game),confirmName:'game'})).replayed,false);
+ assert.equal(await count(sql`select count(*)::int n from games where id=${named.game}`),0);
+ console.log('PASS #107: delete and reset refuse a missing or different name (nothing changes), accept case and spacing variants, still Master only');
+
+ // #107 (0037): the first game of a campaign records its creation (actor, campaign, number); the database only
+ // accepts a true record: same transaction as the game, Master or Co-Master, once.
+ const gamesRepo=load(base+'/src/features/games/repositories/game.repository.ts');
+ const freshCampaign=randomUUID();await sql`INSERT INTO campaigns(id,company_id,name,created_by)VALUES(${freshCampaign},${company},'Fresh',${master})`;
+ await addRoles(sql,freshCampaign,[[master,'master'],[co,'co_master'],[observer,'observer']]);
+ const created=(await gamesRepo.createGame({campaignId:freshCampaign,profileId:co,name:'Primera',type:'custom'})).game.id;
+ const [creationAudit]=await sql`select operation,actor_id,campaign_id,details from game_lifecycle_changes where game_id=${created}`;
+ assert.equal(creationAudit.operation,'create');assert.equal(creationAudit.actor_id,co);assert.equal(creationAudit.campaign_id,freshCampaign);
+ assert.deepEqual({...creationAudit.details},{subjectGameId:created,sequence:0});
+ const forge=(actor,gameId,details)=>sql`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${gameId},${freshCampaign},${actor},'create',${JSON.stringify(details)}::jsonb)`;
+ await assert.rejects(forge(master,created,{subjectGameId:created,sequence:0}),/GAME_CREATE_AUDIT_INVALID/,'not in the transaction that created it, and only once');
+ const later=randomUUID();
+ for(const [actor,details] of [[observer,{subjectGameId:later,sequence:5}],[master,{subjectGameId:later,sequence:9}],[master,{subjectGameId:created,sequence:5}]])
+  await assert.rejects(sql.begin(async tx=>{await tx`INSERT INTO games(id,campaign_id,sequence,name)VALUES(${later},${freshCampaign},5,'Forjada')`;await tx`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${later},${freshCampaign},${actor},'create',${JSON.stringify(details)}::jsonb)`;}),/GAME_CREATE_AUDIT_INVALID/,'observer, wrong number or wrong game');
+ assert.equal(await count(sql`select count(*)::int n from games where id=${later}`),0);
+ // An old game without a creation record, merely modified in this transaction (its xmin is now this one), is
+ // still not "created" here: its created_at is not this transaction's now().
+ const old=await fixture();assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${old.game}`),0);
+ const oldCampaign=(await sql`select campaign_id from games where id=${old.game}`)[0].campaign_id;
+ await assert.rejects(sql.begin(async tx=>{
+  await tx`update games set description='Tocada en esta transacción' where id=${old.game}`;
+  assert.equal((await tx`select xmin::text=(pg_current_xact_id()::xid)::text as same from games where id=${old.game}`)[0].same,true,'the update made its xmin this transaction');
+  await tx`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${old.game},${oldCampaign},${master},'create',${JSON.stringify({subjectGameId:old.game,sequence:0})}::jsonb)`;
+ }),/GAME_CREATE_AUDIT_INVALID/,'an old game modified in the same transaction is not a creation');
+ assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${old.game}`),0);
+ await assert.rejects(sql`update game_lifecycle_changes set actor_id=${master} where game_id=${created}`,/immutable/);
+ console.log('PASS #107: first game creation audited (actor, campaign, number); the database refuses forged, late, duplicate, observer records and old games modified in the same transaction; audit immutable');
  console.log('PASS: finish with future game; final=current numeric/ordinal; initial immutable; completed successor initial=final; reset/restart; deletion child-first with surviving immutable audit; protection without context/audit; full delete rollback.');
  console.log('PASS: success; required; numeric/ordinal exact copies; observer; concurrent start; retry; second start; active/paused conflict; immutable initial/preparation; independent current; rollback; DB activation guard.');
 }

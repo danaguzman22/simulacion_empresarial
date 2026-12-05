@@ -31,7 +31,7 @@ export async function resetGameAction(_previous: GameLifecycleActionState, form:
     const gameId = String(form.get("gameId"));
     const operationId = String(form.get("operationId"));
     if (!actorId || !UUID_PATTERN.test(gameId) || !UUID_PATTERN.test(operationId)) throw new GameLifecycleError("Los datos de reinicio no son válidos.");
-    const result = await resetGame(actorId, { gameId, operationId });
+    const result = await resetGame(actorId, { gameId, operationId, confirmName: form.get("confirmName") });
     revalidatePath(`/master/partidas/${gameId}`, "layout");
     return { success: result.inherited ? "Ejecución descartada. Se conservó la preparación elegida: KPIs, modos y valores iniciales. Podés configurarla nuevamente." : "Ejecución descartada. Podés editar los valores de preparación y reconfigurar los períodos." };
   } catch (error) {
@@ -64,7 +64,7 @@ export async function deleteGameAction(_previous: GameLifecycleActionState, form
     const gameId = String(form.get("gameId"));
     const operationId = String(form.get("operationId"));
     if (!actorId || !UUID_PATTERN.test(gameId) || !UUID_PATTERN.test(operationId)) throw new GameLifecycleError("Los datos de eliminación no son válidos.");
-    const result = await deleteGame(actorId, { gameId, operationId });
+    const result = await deleteGame(actorId, { gameId, operationId, confirmName: form.get("confirmName") });
     campaignId = result.campaignId;
     revalidatePath("/master/campanas/[id]", "page");
 
@@ -73,5 +73,6 @@ export async function deleteGameAction(_previous: GameLifecycleActionState, form
     console.error("Error eliminando partida", error);
     return { error: "No se pudo eliminar la partida porque existen datos protegidos o cambió su estado. Actualizá los datos antes de reintentar." };
   }
-  redirect(`/master/campanas/${campaignId}`);
+  // #107: back to the campaign with "Partida eliminada" on top.
+  redirect(`/master/campanas/${campaignId}?aviso=partida-eliminada`);
 }
