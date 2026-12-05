@@ -10,7 +10,7 @@ assert.deepEqual(plain(m.doors.map(d=>[d.action,d.image,d.primary])),[['Entrar c
 assert.match(m.doors[0].description,/tu ficha, tus habilidades y el dashboard/);assert.match(m.doors[1].description,/conducís las partidas/);
 // "Registrarse" only with the sign-up open; otherwise "Acceso por invitación" with how to ask for it (D-51).
 assert.deepEqual(plain(m.signupOption(true)),{kind:'register',label:'Registrarse',href:'/login/alumno?registro=1'});
-const closed=m.signupOption(false);assert.equal(closed.kind,'invitation');assert.equal(closed.label,'Acceso por invitación');assert.match(closed.note,/docente o tu institución/);
+const closed=m.signupOption(false);assert.equal(closed.kind,'invitation');assert.equal(closed.label,'Acceso por invitación');assert.equal(closed.note,'tu usuario te lo da quien organiza la simulación.');
 // The old address of the doors (?ingresar=1) redirects to /ingresar only with exactly "1".
 assert.equal(m.showDoors('1'),true);for(const v of [undefined,'',null,'0','true',['1']])assert.equal(m.showDoors(v),false);
 // "Continuar" for someone signed in: the Panel for staff, otherwise the participant's area (D-40).

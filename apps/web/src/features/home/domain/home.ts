@@ -15,7 +15,7 @@ export const enterHref = "/ingresar";
 export function signupOption(open: boolean) {
   return open
     ? { kind: "register" as const, label: "Registrarse", href: "/login/alumno?registro=1" }
-    : { kind: "invitation" as const, label: "Acceso por invitación", note: "Pedile tu usuario a quien organiza la simulación: tu docente o tu institución." };
+    : { kind: "invitation" as const, label: "Acceso por invitación", note: "tu usuario te lo da quien organiza la simulación." };
 }
 
 // The old address of the doors (?ingresar=1, inside the home page) now redirects to /ingresar; only "1" counts.
