@@ -144,11 +144,15 @@ async function main() {
  await startGame(a.game);assert.equal((await students.readAssignedCard(a.game,s1)).reveal.used,0);
  assert.equal((await secrets.revealSecret(s1,a.game,op)).status,'expired','discarded operation is never reused');
  const newUse=await secrets.revealSecret(s1,a.game,randomUUID());assert.equal(newUse.status,'revealed');
+ // D-60 (#154): the participant gets the reason only when the database rule says no, and the right one.
+ const why=async(game,actor)=>{const r=(await students.readAssignedCard(game,actor)).reveal;return [r.enabled,r.reason];};
+ assert.deepEqual(await why(a.game,s1),[true,null]);
  await sql`update games set status='paused' where id=${a.game}`;
- assert.equal((await secrets.revealSecret(s1,a.game)).status,'closed');
+ assert.equal((await secrets.revealSecret(s1,a.game)).status,'closed');assert.deepEqual(await why(a.game,s1),[false,'La partida está pausada.']);
  await sql`update games set status='active' where id=${a.game}`;
  assert.equal((await secrets.revealSecret(s1,a.game)).expiresAt,newUse.expiresAt,'pause does not extend deadline');
- await roundAction(a.game,'start');await roundAction(a.game,'finish');assert.equal((await secrets.revealSecret(s1,a.game)).status,'closed');await lifecycle.finishGame(master,{gameId:a.game,operationId:randomUUID()});
+ await roundAction(a.game,'start');assert.deepEqual(await why(a.game,s1),[true,null]);await roundAction(a.game,'finish');assert.equal((await secrets.revealSecret(s1,a.game)).status,'closed');assert.deepEqual(await why(a.game,s1),[false,'La partida terminó.']);await lifecycle.finishGame(master,{gameId:a.game,operationId:randomUUID()});
+ assert.deepEqual(await why(a.game,s1),[false,'La partida terminó.']);
  assert.equal((await secrets.revealSecret(s2,a.game,randomUUID())).status,'closed');
  assert.equal((await sql`select * from card_secret_reveals where card_id=${engineering.id}`).length,3);
  const successor=(await games.createGame({campaignId:a.campaign,profileId:master,name:'Successor',type:'custom'})).game.id;
@@ -157,6 +161,7 @@ async function main() {
  await assign({game:successor},next,'one@test.test');await startGame(successor);assert.equal((await students.readAssignedCard(successor,s1)).reveal.used,0);assert.equal((await secrets.revealSecret(s1,successor,randomUUID())).status,'revealed');
  await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await roundAction(b.game,'start');await new Promise(resolve=>setTimeout(resolve,1200));assert.equal((await secrets.revealSecret(s3,b.game,randomUUID())).status,'closed','expired lazy round cannot authorize new secret access');
+ assert.deepEqual(await why(b.game,s3),[false,'Período vencido: esperá que el Master lo cierre.']);
  for(const role of ['anon','authenticated'])assert.equal((await sql`select has_table_privilege(${role},'public.card_secret_reveals','SELECT,INSERT,UPDATE,DELETE') as allowed`)[0].allowed,false);
  assert.equal((await sql`select relrowsecurity from pg_class where oid='public.card_secret_reveals'::regclass`)[0].relrowsecurity,true);
  console.log('PASS Reset discards consumption and preserves settings; completed history; successor fresh quota; Delete no orphans; paused/expired-lazy closure; RLS');

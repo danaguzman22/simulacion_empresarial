@@ -57,15 +57,18 @@ export function SecretReveal({ gameId, summary }: { gameId: string; summary: Rev
   }, [windowState]);
   const left = Math.max(0, summary.limit - summary.used), disabled = busy || Boolean(windowState) || !summary.enabled || !summary.configured || left === 0;
   const beginHold = () => { if (disabled || holdTimer.current) return; setHolding(true); holdTimer.current = setTimeout(() => { holdTimer.current = null; setHolding(false); void load(true); }, 650); };
-  return <section className="mt-6 rounded-xl border border-amber-500/30 p-4"><h2 className="font-bold">Objetivo secreto</h2>
-    <p className="mt-2 text-sm">Revelaciones disponibles: {left} de {summary.limit}. Cupo compartido por el departamento.</p>
-    {!summary.configured && <p className="mt-2 text-sm text-slate-400">Sin configurar para esta partida.</p>}
-    {windowState && summary.enabled ? <div className="mt-3 rounded bg-amber-500/10 p-4"><p className="whitespace-pre-wrap">{windowState.text}</p><p className="mt-2 font-bold">Se oculta en {remaining} s</p></div> : <button type="button" disabled={disabled} className="mt-3 touch-none select-none rounded bg-amber-700 px-4 py-3 disabled:opacity-50"
+  // D-60 (#154): theme colors; with the reveal closed, the reason (computed by the server) under the disabled button.
+  const reason = summary.configured && !summary.enabled && left > 0 ? summary.reason : null;
+  return <section className="mt-6 rounded-2xl border border-[#2F3D4C] bg-[#121A24] p-4 text-[#E6EDF3]"><h2 className="font-bold">Objetivo secreto</h2>
+    <p className="mt-2 text-sm text-[#C2CDD8]">Revelaciones disponibles: <b className="text-[#E6EDF3]">{left} de {summary.limit}</b>. Cupo compartido por el departamento.</p>
+    {!summary.configured && <p className="mt-2 text-sm text-[#9FB0C2]">Sin configurar para esta partida.</p>}
+    {windowState && summary.enabled ? <div className="mt-3 rounded-xl border border-[#38BDF8]/40 bg-[#0E3A5C]/50 p-4"><p className="whitespace-pre-wrap">{windowState.text}</p><p className="mt-2 font-bold text-[#7DD3FC]">Se oculta en {remaining} s</p></div> : <button type="button" disabled={disabled} aria-describedby={reason ? "secreto-motivo" : undefined} className="mt-3 min-h-12 w-full touch-none select-none rounded-xl bg-[#38BDF8] px-4 py-3 font-black text-[#0B1620] hover:bg-[#7DD3FC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7DD3FC] disabled:cursor-not-allowed disabled:bg-[#2A3441] disabled:text-[#9FB0C2]"
       onPointerDown={e => { if (e.button === 0) { e.currentTarget.setPointerCapture(e.pointerId); beginHold(); } }} onPointerUp={cancelHold} onPointerCancel={cancelHold} onLostPointerCapture={cancelHold} onBlur={cancelHold}
       onKeyDown={e => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); beginHold(); } }} onKeyUp={e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); cancelHold(); } }} onContextMenu={e => e.preventDefault()}>
       {holding ? "Mantené presionado…" : "Mantener presionado para revelar"}
     </button>}
-    {summary.configured && left === 0 && <p className="mt-2 text-sm">Ya se utilizaron todas las revelaciones de este departamento.</p>}
-    <p role="status" className="mt-2 text-sm text-slate-300">{message}</p>
+    {reason && <p id="secreto-motivo" className="mt-2 text-sm font-semibold text-[#FDBA74]">{reason}</p>}
+    {summary.configured && left === 0 && <p className="mt-2 text-sm text-[#C2CDD8]">Ya se utilizaron todas las revelaciones de este departamento.</p>}
+    <p role="status" className="mt-2 text-sm text-[#C2CDD8]">{message}</p>
   </section>;
 }

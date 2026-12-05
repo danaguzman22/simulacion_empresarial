@@ -317,6 +317,7 @@ Dana es admin de la institución, así que ya puede crear empresas: no hace falt
      - **Equipos:** cada invitado a su departamento;
      - **Fichas:** completar y revisar **todas** las fichas, y en cada una (**Fichas → Ver**) configurar **"Revelaciones del objetivo secreto"** (cuántas veces y cuántos segundos). Después de "Iniciar partida" la ficha y las revelaciones ya no se pueden cambiar (D-55).
 5. **Iniciar:** **"Iniciar partida"**, confirmar, y después **"Iniciar <período> 1"**.
+6. **Cierre:** al terminar el último período la partida pasa a **"Pendiente de evaluación"**. Dana evalúa cada meta en **Metas** y toca **"Finalizar partida"**. **Los objetivos secretos los revela y los evalúa la Master de palabra en el cierre**, departamento por departamento: la app no los evalúa ni los muestra a los demás.
 
 **En cada partida siguiente** (la que se crea después de una completada):
 

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { gameCardAssignments as assignments, gameRoleCards as cards, games, campaigns, companies, profiles, cardSecretReveals, rounds } from "@/db/schema";
 import { canReadAssignedCard } from "../domain/assignment";
+import { revealClosedFallback, revealClosedReason } from "@/features/secrets/domain/reveal";
 import { resolveArchetype } from "@/features/cards/domain/archetype";
 import { abilityStates } from "@/features/abilities/domain/ability-use";
 import { currentRoundId, readCardAbilityUses } from "@/features/abilities/repositories/ability-use.repository";
@@ -54,11 +55,14 @@ export async function readAssignedCard(gameId: string, actorId: string) {
       .orderBy(asc(profiles.displayName), asc(assignments.id));
     const [count] = await tx.select({ used: sql<number>`count(*)::integer` }).from(cardSecretReveals).where(and(eq(cardSecretReveals.cardId, card.id), isNull(cardSecretReveals.discardedAt)));
     const availability = await tx.execute<{ allowed: boolean }>(sql`select public.secret_reveal_execution_open(${gameId}::uuid) as allowed`);
-    const reveal = { limit: card.secretRevealLimit ?? 0, durationSeconds: card.secretRevealSeconds ?? 0, used: count.used, configured: card.secretRevealLimit !== null && card.secretRevealSeconds !== null && card.hasSecret, enabled: availability[0].allowed };
+    const time = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
+    // D-60 (#154): when the database says no, the participant sees why (same rule, read in this same snapshot).
+    const reason = availability[0].allowed ? null : revealClosedReason(assignment.status, await tx.select({ status: rounds.status, endsAt: rounds.endsAt }).from(rounds)
+      .where(and(eq(rounds.gameId, gameId), eq(rounds.campaignId, assignment.campaignId))), new Date(time[0].now)) ?? revealClosedFallback;
+    const reveal = { limit: card.secretRevealLimit ?? 0, durationSeconds: card.secretRevealSeconds ?? 0, used: count.used, configured: card.secretRevealLimit !== null && card.secretRevealSeconds !== null && card.hasSecret, enabled: availability[0].allowed, reason };
     // Clock: the server sends the end time (or the paused remainder) and its own time; the browser only counts down.
     const [round] = await tx.select({ sequence: rounds.sequence, name: rounds.name, status: rounds.status, endsAt: rounds.endsAt, remainingMs: rounds.remainingMs })
       .from(rounds).where(and(eq(rounds.gameId, gameId), eq(rounds.campaignId, assignment.campaignId), inArray(rounds.status, ["active", "paused"])));
-    const time = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
     const clock = { serverNow: new Date(time[0].now).toISOString(), period: round ? { label: `${assignment.periodLabel ?? "Ronda"} ${round.sequence}`, name: round.name, status: round.status, endsAt: round.endsAt?.toISOString() ?? null, remainingMs: round.remainingMs } : null };
     // #23: the department's uses of each ability (shared quota), and whether a period is running to use them.
     const abilities = abilityStates(card.abilities, await readCardAbilityUses(tx, card.id), assignment.status === "active" ? await currentRoundId(tx, gameId) : null);
