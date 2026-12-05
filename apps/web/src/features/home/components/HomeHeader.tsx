@@ -55,17 +55,22 @@ export function HomeHeader({ logo, invitation }: { logo: ReactNode; invitation: 
     history.replaceState(null, "", `#${id}`);
   }, []);
 
-  const link = (id: string) => `rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${dark.focus} ${active === id ? "text-[#7DD3FC]" : "text-[#C2CDD8] hover:text-[#E6EDF3]"}`;
-  const items = homeSections.map(s => <a key={s.id} href={`#${s.id}`} onClick={e => go(e, s.id)} aria-current={active === s.id ? "true" : undefined} className={link(s.id)}>{s.label}</a>);
+  // Options inside a capsule, never filled like buttons ("Ingresar" stays the only highlighted button): a soft
+  // background on hover, a very soft light blue background with light blue text for the current section.
+  const state = (id: string) => active === id ? "bg-[#38BDF8]/10 text-[#7DD3FC]" : "text-[#C2CDD8] hover:bg-[#263344]/70 hover:text-[#E6EDF3]";
+  const items = (shape: string) => homeSections.map(s => <a key={s.id} href={`#${s.id}`} onClick={e => go(e, s.id)} aria-current={active === s.id ? "true" : undefined}
+    className={`${shape} font-semibold transition-colors ${dark.focus} ${state(s.id)}`}>{s.label}</a>);
 
   return <header
     onFocusCapture={() => setFocused(true)}
     onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false); }}
     className={`sticky top-0 z-40 border-b backdrop-blur ${dark.bar} transition-transform duration-300 ease-out motion-reduce:transition-none ${hidden ? "-translate-y-full" : "translate-y-0"}`}>
-    <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-      {logo}
-      <nav aria-label="Secciones" className="hidden flex-1 justify-center gap-1 md:flex">{items}</nav>
-      <div className="ml-auto flex items-center gap-2 md:ml-0">
+    {/* PC: three columns, the two sides equal (1fr), so the menu sits exactly in the middle whatever the widths of
+        the logo and the tag. Phone: logo and, on the right, the tag and the menu button. */}
+    <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="justify-self-start">{logo}</div>
+      <nav aria-label="Secciones" className="hidden items-center gap-1 rounded-full border border-[#2F3D4C] bg-[#1A2430] p-1 md:flex">{items("rounded-full px-4 py-1.5 text-sm")}</nav>
+      <div className="ml-auto flex items-center gap-2 md:ml-0 md:justify-self-end">
         {/* A tag, not a button: no border, no hover, not focusable. Below the PC width it shows only "Versión piloto". */}
         <span className="rounded-full bg-[#38BDF8]/10 px-3 py-1 text-xs font-bold text-[#7DD3FC]">Versión piloto{invitation && <span className="hidden lg:inline"> · Acceso por invitación</span>}</span>
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="menu-secciones" aria-label={open ? "Cerrar menú" : "Abrir menú"}
@@ -75,7 +80,7 @@ export function HomeHeader({ logo, invitation }: { logo: ReactNode; invitation: 
       </div>
     </div>
     {open && <nav id="menu-secciones" aria-label="Secciones" className="border-t border-[#2F3D4C] px-4 pb-3 pt-2 md:hidden">
-      <div className="mx-auto flex max-w-6xl flex-col [&>a]:py-3 [&>a]:text-base">{items}</div>
+      <div className="mx-auto flex max-w-6xl flex-col gap-1">{items("rounded-xl px-3 py-3 text-base")}</div>
     </nav>}
   </header>;
 }
