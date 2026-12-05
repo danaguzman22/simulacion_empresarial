@@ -128,9 +128,12 @@ async function main() {
  for(const [count,expected] of [[5,'epic_victory'],[4,'epic_victory'],[3,'partial_victory'],[2,'balanced'],[1,'partial_failure'],[0,'epic_failure']]){assert.equal(domain.classifyResult(count,5),expected);assert.equal((await sql`SELECT goal_result_category(${count},5) category`)[0].category,expected);}
  assert.equal(domain.classifyResult(0,0),null);assert.equal(domain.classifyResult(79999,100000),'partial_victory');
  const successor=(await games.createGame({campaignId:a.campaign,profileId:master,name:'Next',type:'custom'})).game.id;assert.equal((await read(successor)).goals.length,0);
- // Reset keeps definitions, removes evaluations and detaches discarded rounds; audit survives.
- const reset=await fixture();await create(reset.game);await startGame(reset.game);await roundAction(reset.game,'start');const runtime=(await create(reset.game)).id;await roundAction(reset.game,'finish');
- for(const goal of (await read(reset.game)).goals)await change(reset.game,goal.id,'evaluate',{fulfilled:true});
+ // D-58 (#153): a game pending evaluation cannot be reset; its evaluations stay.
+ const evaluating=await fixture();await create(evaluating.game);await startGame(evaluating.game);await roundAction(evaluating.game,'start');await roundAction(evaluating.game,'finish');
+ for(const goal of (await read(evaluating.game)).goals)await change(evaluating.game,goal.id,'evaluate',{fulfilled:true});
+ await assert.rejects(lifecycle.resetGame(master,{confirmName:await nameOf(evaluating.game),gameId:evaluating.game,operationId:randomUUID()}),/pendiente de evaluación/);assert((await read(evaluating.game)).goals.every(g=>g.fulfilled===true));
+ // Reset of an active game keeps definitions and detaches discarded rounds; audit survives.
+ const reset=await fixture();await create(reset.game);await startGame(reset.game);await roundAction(reset.game,'start');const runtime=(await create(reset.game)).id;
  await lifecycle.resetGame(master,{confirmName:await nameOf(reset.game),gameId:reset.game,operationId:randomUUID()});const afterReset=await read(reset.game);assert(afterReset.goals.every(g=>g.fulfilled===null));assert.equal(afterReset.goals.find(g=>g.id===runtime).createdDuringRoundId,null);assert.equal(afterReset.goals.find(g=>g.id===runtime).createdRoundSequence,1);
  await assert.rejects(change(reset.game,runtime,'delete'));
  const editableGoal=afterReset.goals.find(g=>g.createdRoundSequence===null);await change(reset.game,editableGoal.id,'update',{definition:{...generic,title:'Ready edit'}});await change(reset.game,editableGoal.id,'delete');
