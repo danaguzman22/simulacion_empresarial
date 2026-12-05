@@ -14,15 +14,21 @@ import { readBestCampaignRole } from "@/features/session/repositories/session.re
 
 export const dynamic = "force-dynamic";
 
+// #148: the home page texts, approved by Dana word for word.
+const about = [
+  "NEXUS nació en un grupo de investigación de la UTN Facultad Regional San Rafael con una idea simple: la gestión de una empresa se entiende mejor cuando se vive desde adentro. Por eso combina juego de rol, simulación e indicadores de gestión, y pone a cada participante en el lugar de un área de la organización, con sus objetivos, sus recursos y sus tensiones con las demás.",
+  "En cada partida, los equipos negocian, cooperan y compiten por los mismos recursos, mientras el Master conduce la historia con situaciones que cambian el rumbo. Fondos, inventario, lead time: todo reacciona a cada decisión, y el dashboard lo muestra en tiempo real para que todos vean el efecto de lo que hicieron.",
+  "Detrás de cada ronda hay herramientas de gestión y mejora continua puestas en práctica, no solo explicadas. Al final, lo que queda no es la teoría memorizada, sino la experiencia de haber tomado la decisión.",
+];
 const features = [
-  { icon: Users, title: "Roles por departamento", text: "Cada equipo es un departamento con su ficha: modificadores, habilidades con usos limitados y un objetivo secreto que solo ve el equipo." },
-  { icon: Activity, title: "Decisiones en tiempo real", text: "Las rondas corren con reloj. Una decisión a tiempo cuida el inventario; una tarde, estira el lead time." },
-  { icon: Gauge, title: "Indicadores en vivo", text: "El dashboard muestra al instante fondos, inventario, lead time y satisfacción, con el muro de avisos de la partida." },
+  { icon: Users, title: "Tu rol, tu estrategia", text: "Cada equipo recibe la ficha de su área, con sus habilidades, sus límites y un objetivo secreto que solo ustedes conocen. Saber cuándo usar cada carta es parte del juego." },
+  { icon: Activity, title: "Decisiones contra el reloj", text: "Las rondas tienen tiempo, los recursos no alcanzan para todos y siempre aparece un imprevisto. Hay que negociar, priorizar y decidir antes de que se termine el período." },
+  { icon: Gauge, title: "Resultados a la vista", text: "El dashboard muestra al instante cómo se mueven los fondos, el inventario y el lead time, y el muro avisa cada novedad. Nadie se queda sin saber qué pasó." },
 ];
 const steps = [
-  { title: "Formá tu equipo", text: "El Master asigna tu departamento y recibís tu ficha." },
-  { title: "Tomá decisiones", text: "En cada ronda usan habilidades, negocian con otras áreas y responden a las situaciones del Master." },
-  { title: "Alcanzá los objetivos", text: "Al cierre se evalúan las metas de la empresa y los objetivos de cada departamento." },
+  { title: "Recibí tu área", text: "Quien conduce la simulación te asigna a un equipo y a un área de la empresa. Ahí te espera tu ficha." },
+  { title: "Jugá cada ronda", text: "Usen sus habilidades, negocien con las otras áreas y respondan a las situaciones que plantea el Master." },
+  { title: "Alcancen los objetivos", text: "Al cierre se evalúan las metas de la empresa y los objetivos de cada área. ¿Cumplieron el suyo sin perjudicar al resto?" },
 ];
 
 // #129: the home page in the dark neutral theme. Hero with the night-office image as background and the NEXUS
@@ -88,17 +94,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
               Bienvenidos a
               <Image src="/portada/nexus-logotipo-claro.webp" alt="NEXUS" width={1036} height={278} preload fetchPriority="high" className={styles.logo} />
             </h1>
-            <p className={`mt-6 text-base leading-7 ${dark.soft}`}>Tu equipo es un departamento de una empresa: Dirección, Finanzas, Operaciones o Comercial. Cada ronda deciden con el reloj en contra, ven cómo se mueven los fondos, el inventario y el lead time, y el Master conduce la partida con situaciones que cambian el juego.</p>
+            <p className={`mt-6 text-base leading-7 ${dark.soft}`}><strong className="font-bold text-[#F5F8FB]">Aprendé a gestionar una empresa tomando decisiones de verdad.</strong> En NEXUS, tu equipo se convierte en un área de la organización, la que te asigne tu docente o quien conduzca la simulación, y cada ronda juega contra el reloj: negociar con las otras áreas, administrar recursos escasos y responder a imprevistos que nadie vio venir. Cada decisión mueve los indicadores de toda la empresa, y lo ves al instante.</p>
             <Link href={enter} className={`${button} mt-7 min-h-14 px-8 text-lg`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
             {signup.kind === "invitation"
-              ? <p id="invitacion" className={`mt-4 max-w-md text-sm ${dark.muted}`}><b className="text-[#E6EDF3]">Acceso por invitación.</b> {signup.note}</p>
+              ? <p id="invitacion" className={`mt-4 max-w-md text-sm ${dark.muted}`}><b className="text-[#E6EDF3]">Acceso por invitación:</b> {signup.note}</p>
               : <p className={`mt-4 text-sm ${dark.muted}`}>¿No tenés cuenta? <Link href={signup.href} className="font-bold text-[#7DD3FC] hover:underline">Registrate</Link></p>}
           </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-6xl px-4 py-10">
+        <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-12">
+          <div>
+            <h2 className="text-2xl font-extrabold md:text-3xl">¿Qué es NEXUS?</h2>
+            <p className="mt-3 text-lg font-semibold leading-snug text-[#7DD3FC]">Gestión empresarial que se aprende viviéndola.</p>
+          </div>
+          <div className={`space-y-5 text-base leading-7 ${dark.soft}`}>{about.map(text => <p key={text.slice(0, 24)}>{text}</p>)}</div>
+        </div>
+        <p className="mt-10 border-t border-[#2F3D4C] pt-8 text-center text-[clamp(1.25rem,2.6vw,1.75rem)] font-extrabold leading-snug text-[#7DD3FC]">Porque las decisiones se entienden mejor cuando se toman.</p>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 py-10">
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Qué ofrece NEXUS?</h2>
+        <p className={`mt-2 text-center text-base ${dark.soft}`}>Todo lo que necesita una simulación para sentirse real.</p>
         <ul className="mt-8 grid gap-4 md:grid-cols-3">
           {features.map(({ icon: Icon, title, text }) => <li key={title} className={`${dark.card} p-6`}>
             <span className="grid h-12 w-12 place-items-center rounded-xl border border-[#2F3D4C] text-[#38BDF8]"><Icon aria-hidden className="h-6 w-6" strokeWidth={1.75} /></span>
@@ -110,6 +128,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
       <section className="mx-auto max-w-6xl px-4 py-10">
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Cómo funciona?</h2>
+        <p className={`mt-2 text-center text-base ${dark.soft}`}>Tres pasos, una empresa entera en juego.</p>
         <ol className="relative mt-10 grid gap-8 md:grid-cols-3">
           <span aria-hidden className="absolute left-[16.6%] right-[16.6%] top-7 hidden h-px bg-[linear-gradient(90deg,#38BDF8,#2F3D4C)] md:block" />
           <span aria-hidden className="absolute bottom-10 left-7 top-7 w-px bg-[linear-gradient(180deg,#38BDF8,#2F3D4C)] md:hidden" />
@@ -123,7 +142,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
       <section className="mx-auto max-w-6xl px-4 pb-16 pt-6">
         <div className="relative overflow-hidden rounded-3xl border border-[#2F3D4C] bg-[linear-gradient(120deg,#0E3A5C_0%,#202B38_60%)] p-8 md:flex md:items-center md:justify-between md:p-10">
           <div aria-hidden className={`pointer-events-none absolute inset-0 ${styles.stripes}`} />
-          <div className="relative"><p className="text-2xl font-extrabold md:text-3xl">¿Estás listo para el desafío?</p><p className={`mt-2 text-sm ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución.</p></div>
+          <div className="relative"><p className="text-2xl font-extrabold md:text-3xl">¿Tu equipo está listo para el desafío?</p><p className={`mt-2 text-sm ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución, y empezá a jugar.</p></div>
           <Link href={enter} className={`${button} relative mt-5 min-h-14 px-8 text-lg md:mt-0`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
         </div>
       </section>
