@@ -4,8 +4,9 @@ import { GameResetForm } from "./GameResetForm";
 import { RestartCompletedGameForm } from "./RestartCompletedGameForm";
 import { GameDeleteForm } from "./GameDeleteForm";
 import { DangerZone } from "@/components/shared/DangerZone";
+import { canResetGame } from "../domain/game";
 // "actions" goes in the game header (finish, restart a completed game); "danger" is the folded danger zone at the
-// end of every tab (#107: reset a game in progress, delete); "snapshots" shows the frozen states inside the tabs.
+// end of every tab (#107: reset a game in progress, delete; D-58: no reset in evaluation); "snapshots" shows the frozen states inside the tabs.
 // Starting a game lives in GameStartButton, next to the tab bar.
 export async function GameLifecycle({ gameId, gameName = "", part }: { gameId: string; gameName?: string; part: "actions" | "danger" | "snapshots" }) {
   const data = await getGameLifecycle(gameId);
@@ -13,7 +14,7 @@ export async function GameLifecycle({ gameId, gameName = "", part }: { gameId: s
   if (part === "danger") {
     // Same conditions as before #107: only the Master, only the last game, never a completed one.
     if (!data.canManageLifecycle || !data.isLast || data.status === "completed") return null;
-    const canReset = data.hasResetSnapshots && ["draft", "ready", "active", "paused", "evaluation"].includes(data.status);
+    const canReset = canResetGame(data.status, data.hasResetSnapshots);
     return <DangerZone>
       {canReset && <GameResetForm gameId={gameId} gameName={gameName} />}
       <GameDeleteForm gameId={gameId} gameName={gameName} />
