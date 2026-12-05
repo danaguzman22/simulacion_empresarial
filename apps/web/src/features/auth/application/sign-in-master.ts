@@ -48,7 +48,7 @@ export async function signInMaster(
   if (error) {
     return {
       error:
-        "Email o contraseña incorrectos.",
+        "Correo o contraseña incorrectos.",
     };
   }
 

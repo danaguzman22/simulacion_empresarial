@@ -12,6 +12,7 @@ import { db } from "@/db";
 import { cardAbilityUses, campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
 import { access, hash, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { confirmNameMatches } from "@/components/shared/confirm-name";
+import { resettableStatuses } from "../domain/game";
 
 export class GameLifecycleError extends Error {}
 
@@ -82,8 +83,10 @@ export async function resetGame(actorId: string, input: { gameId: string; operat
     if (role !== "master") throw new GameLifecycleError("Solo el Master puede reiniciar una partida.");
     requireConfirmName(input.confirmName, game.name);
     await ensureLastGame(tx, game.id, game.campaignId);
-    if (game.status === "completed") throw new GameLifecycleError("Una partida completada es histórica; usá Reiniciar para crear una nueva partida.");
-    if (!["draft", "ready", "active", "paused", "evaluation"].includes(game.status)) throw new GameLifecycleError("Esta partida no admite reinicio.");
+    if (game.status === "completed") throw new GameLifecycleError("Una partida completada es histórica; usá Crear partida siguiente.");
+    // D-58: never while the goals are being evaluated.
+    if (game.status === "evaluation") throw new GameLifecycleError("Una partida pendiente de evaluación no se puede reiniciar: evaluá las metas y finalizala.");
+    if (!resettableStatuses.includes(game.status)) throw new GameLifecycleError("Esta partida no admite reinicio.");
     const states = await tx.select().from(gameStateSets).where(eq(gameStateSets.gameId, game.id)).for("update");
     const preparation = states.find(s => s.phase === "preparation");
     const initial = states.find(s => s.phase === "initial");

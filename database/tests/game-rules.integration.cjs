@@ -133,7 +133,7 @@ async function main() {
  await sql.begin(async tx=>{for(const statement of fs.readFileSync(root+'/database/migrations/0040_kpi_adjustments.sql','utf8').split('--> statement-breakpoint'))if(statement.trim())await tx.unsafe(statement);});/* #95: the app records how a KPI was adjusted (0040) */
  beforeCards=false;cache.clear();reload();
  // Multiple rules touch the same KPI, with independent audited revisions in one close.
- const b=await fixture();await add(b.game,definition(b.cash,'-5000',0));await add(b.game,definition(b.cash,'-2000',1));await add(b.game,definition(b.cash,'100',2));
+ const b=await fixture(600,2);await add(b.game,definition(b.cash,'-5000',0));await add(b.game,definition(b.cash,'-2000',1));await add(b.game,definition(b.cash,'100',2));
  await startGame(b.game);await roundAction(b.game,'start');
  let c=await current(b.game);await situations.publishSituation(master,{gameId:b.game,operationId:randomUUID(),expectedRevision:c.revision,title:'Socio',description:'',visibility:'display',effects:[{kpiId:b.cash,amount:'100000'}]});
  const controls=await operational.readGameKpiControls(b.game,master);await operational.updateGameKpi(master,{gameId:b.game,operationId:randomUUID(),kpiDefinitionId:b.cash,roundId:controls.activeRoundId,expectedRevision:controls.revision,expectedRoundRevision:controls.activeRoundRevision,rawValue:'128135'});
@@ -142,6 +142,10 @@ async function main() {
  assert.deepEqual(chain.map(x=>[x.before.value,x.after.value]),[['128135','123135'],['123135','121135'],['121135','121235']]);
  await lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await ruleRead(b.game)).rules.length,3);assert.equal((await ruleRead(b.game)).executions.length,0);
  await startGame(b.game);assert.equal(await value(b.game,b.cash),'128135');await roundAction(b.game,'start');await roundAction(b.game,'finish');assert.equal(await value(b.game,b.cash),'121235');
+ // D-58 (#153): after the last period the game is pending evaluation and cannot be reset.
+ const second=async op=>{const r=(await rounds.readRounds(b.game,master)).rounds[1];await rounds.mutateRound(master,{gameId:b.game,roundId:r.id,operation:op,operationId:randomUUID(),expectedRevision:r.revision});};
+ await second('start');await second('finish');assert.equal((await sql`select status::text from games where id=${b.game}`)[0].status,'evaluation');
+ await assert.rejects(lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()}),/pendiente de evaluación/);
  await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rules where game_id=${b.game}`)[0].n,0);
  // Every write rolls back when a later rule fails; Start does not predict future balances.
  const fail=await fixture();await add(fail.game,definition(fail.cash,'-1000',0));await add(fail.game,definition(fail.cash,'-999999',1));await startGame(fail.game);await roundAction(fail.game,'start');

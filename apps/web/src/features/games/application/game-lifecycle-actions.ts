@@ -49,7 +49,7 @@ export async function restartCompletedGameAction(_previous: GameLifecycleActionS
     if (!actorId || !UUID_PATTERN.test(gameId) || !UUID_PATTERN.test(operationId)) throw new GameLifecycleError("Los datos de reinicio no son válidos.");
     const result = await restartCompletedGame(actorId, { gameId, operationId });
     revalidatePath("/master/campanas/[id]", "page");
-    return { success: "Nueva partida creada desde el snapshot final.", gameId: result.gameId };
+    return { success: "Partida siguiente creada desde el estado final.", gameId: result.gameId };
   } catch (error) {
     if (error instanceof GameLifecycleError || error instanceof PreparationError) return { error: error.message };
     console.error("Error creando partida desde final", error);

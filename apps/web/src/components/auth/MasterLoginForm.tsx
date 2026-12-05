@@ -8,9 +8,11 @@ import {
   signInMaster,
   type SignInMasterState,
 } from "@/features/auth/application/sign-in-master";
+import { authButton, authError, authField, authLabel } from "@/features/auth/components/AuthCard";
 
 const initialState: SignInMasterState = {};
 
+// #141: the same fields and button as the participant login.
 export function MasterLoginForm() {
   const [
     state,
@@ -24,60 +26,46 @@ export function MasterLoginForm() {
   return (
     <form
       action={formAction}
-      className="space-y-5"
+      className="space-y-4"
     >
 
-      <div>
-        <label
-          htmlFor="email"
-          className="mb-2 block text-sm font-bold text-slate-200"
-        >
-          Email
-        </label>
-
+      <label className={authLabel}>
+        Correo
         <input
-          id="email"
           name="email"
           type="email"
           required
           autoComplete="email"
-          placeholder="master@ejemplo.com"
-          className="w-full rounded-2xl border border-white/10 bg-slate-900 px-4 py-4 text-white outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+          placeholder="nombre@ejemplo.com"
+          className={authField}
         />
-      </div>
+      </label>
 
-      <div>
-        <label
-          htmlFor="password"
-          className="mb-2 block text-sm font-bold text-slate-200"
-        >
-          Contraseña
-        </label>
-
+      <label className={authLabel}>
+        Contraseña
         <input
-          id="password"
           name="password"
           type="password"
           required
           autoComplete="current-password"
           placeholder="••••••••"
-          className="w-full rounded-2xl border border-white/10 bg-slate-900 px-4 py-4 text-white outline-none transition placeholder:text-slate-600 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+          className={authField}
         />
-      </div>
+      </label>
 
       {state.error && (
-        <div className="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <p role="status" className={authError}>
           {state.error}
-        </div>
+        </p>
       )}
 
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-2xl bg-white px-5 py-4 font-black text-slate-950 transition hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60"
+        className={authButton}
       >
         {pending
-          ? "Ingresando..."
+          ? "Ingresando…"
           : "Ingresar"}
       </button>
 

@@ -11,6 +11,31 @@ Reglas de la semana:
 
 Los nombres de los menús de Vercel y Supabase pueden cambiar un poco. Si algo no aparece donde dice esta guía, buscá la palabra entre comillas.
 
+## Estado al 05/12/2026
+
+**La app está publicada en https://nexus-piloto-flame.vercel.app**, desplegada desde `main` (`032c978`, merge del PR #146).
+
+Hecho (pasos 1 a 7):
+
+- `release/piloto` cortada desde `develop` y pasada a `main` (PR #146), sin commits de la #7 ni de la #8.
+- Backup de la nube antes de migrar: `C:\dev\backups\nube-antes-0037-0040-2026-12-05.sql` (fuera del repo, no se sube ni se copia).
+- Preflight de 0037 a 0040 sin sorpresas; `db:migrate` corrido una vez con el OK de Dana. La nube quedó en 41 migraciones, hasta `0040_kpi_adjustments`, con los hashes de las cuatro nuevas iguales a sus archivos y los datos intactos.
+- Supabase: registro cerrado (verificado recargando la página); Site URL y Redirect URLs con la dirección de Vercel.
+- Vercel: las 4 variables solo en Production, región `pdx1`, Node 24.x, rama de producción `main` e Ignored Build Step configurado. El despliegue dice **Ready**.
+- Verificado por Dana con el navegador y por Claude leyendo las páginas sin iniciar sesión:
+  - la portada dice "Acceso por invitación" y no ofrece registrarse;
+  - `/login/master` y `/login/alumno` no muestran "Crear una cuenta" ni "Crear mi cuenta", tampoco con `?registro=1`;
+  - `/alumno`, `/master` y `/nexus` sin sesión mandan al ingreso que corresponde.
+
+Pendiente, en este orden:
+
+1. **Cuentas de los invitados** con el script `pilot:accounts` (paso 8, sección 3).
+2. **Armado de la partida** (paso 9, sección 4).
+3. **Ensayo general** (paso 10) y backup después del ensayo (paso 11).
+4. **Migración 0041 en la nube antes del 9/12**, si está lista: backup, preflight y el OK de Dana en ese momento, igual que los pasos 2 a 4. Si no llega, queda para después del piloto: no se apura la base.
+
+Cada cambio que tenga que llegar al piloto va por PR a `develop`. Cuando Dana lo aprueba, pasa a `release/piloto` y a `main` con otro PR, y Vercel lo despliega solo. Ningún push ni merge sin el OK de Dana.
+
 ## Paso a paso del lunes
 
 En orden. Cada paso dice quién lo hace y cómo se verifica. Ningún paso empieza si el anterior no quedó verificado. Lo que escribe en la nube (migraciones, merges, push) espera el OK de Dana en ese momento.
@@ -79,7 +104,8 @@ Antes del lunes se hizo un ensayo completo en local, con esta misma configuraci�
 - **Cómo se verifica:**
   - en Settings → Environment Variables ninguna variable dice "Preview" ni "Development";
   - el despliegue dice **Ready**;
-  - en la URL `.vercel.app`, la portada dice "Acceso por invitación" y "Acceso de usuarios" no muestra "Crear mi cuenta".
+  - en la URL `.vercel.app`, la portada dice "Acceso por invitación";
+  - `/login/alumno` no muestra "Crear mi cuenta" y `/login/master` no muestra "Crear una cuenta".
 
 ### 8. Cuentas de los invitados (sección 3)
 
@@ -194,11 +220,13 @@ Al terminar, revisá la lista: ninguna variable tiene que decir "Preview" ni "De
    if [ "$VERCEL_ENV" = "production" ]; then exit 1; else exit 0; fi
    ```
 
+4. **Settings → Build and Deployment → Node.js Version**: 24.x (la que quedó en el piloto).
+
 ### 2.4. Desplegar y probar
 
 1. Entrá a **Deployments**, tocá el último y elegí **⋯ → Redeploy**.
 2. Cuando diga **Ready**, abrí la URL `.vercel.app`.
-3. Entrá a **Acceso de usuarios** y revisá que **no** aparezca "Crear mi cuenta".
+3. Revisá que la portada diga "Acceso por invitación", que `/login/alumno` **no** muestre "Crear mi cuenta" y que `/login/master` **no** muestre "Crear una cuenta".
 
 Si cambiás una variable, hay que volver a desplegar con **Redeploy** para que tome el valor nuevo.
 
@@ -275,8 +303,8 @@ Una contraseña olvidada durante la semana se resuelve con `nuevas-contrasenas` 
 Dana es admin de la institución, así que ya puede crear empresas: no hace falta "Habilitar creación de empresas" para nadie. En este orden:
 
 1. **Cuentas:** el script crea las cuentas del Co-Master y de los invitados. Todos van en la lista.
-2. **Piden entrar:** cada uno entra por **Acceso de usuarios** y toca **"Solicitá acceso"** (en el aviso de "Mis partidas"; también está "Unirme a otra institución" en el menú del avatar). Después busca la institución y toca **"Solicitar acceso"**.
-3. **Dana los aprueba:** entra por **Acceso administrativo → Mis instituciones →** la institución, y en las solicitudes toca **"Aprobar como miembro"**. A nadie se le habilita la creación de empresas.
+2. **Piden entrar:** cada uno entra por **Ingresar → Participante** y toca **"Solicitá acceso"** (en el aviso de "Mis partidas"; también está "Unirme a otra institución" en el menú del avatar). Después busca la institución y toca **"Solicitar acceso"**.
+3. **Dana los aprueba:** entra por **Ingresar → Administración → Mis instituciones →** la institución, y en las solicitudes toca **"Aprobar como miembro"**. A nadie se le habilita la creación de empresas.
 4. **Dana arma todo** desde el **Panel**:
    - **"Crear empresa"**, eligiendo la institución;
    - en la empresa, **"Crear campaña"** (Dana queda como su Master);
@@ -286,7 +314,15 @@ Dana es admin de la institución, así que ya puede crear empresas: no hace falt
      - **KPIs:** "Crear KPI y agregarlo a esta partida" (hay predefinidos: Fondos, Lead Time, Inventario), cargar los valores iniciales y **"Guardar preparación"**;
      - **Tiempos:** tipo, cantidad y duración, y **"Guardar períodos"**;
      - **Metas:** **"Guardar meta"**;
-     - **Equipos:** cada invitado a su departamento.
+     - **Equipos:** cada invitado a su departamento;
+     - **Fichas:** completar y revisar **todas** las fichas, y en cada una (**Fichas → Ver**) configurar **"Revelaciones del objetivo secreto"** (cuántas veces y cuántos segundos). Después de "Iniciar partida" la ficha y las revelaciones ya no se pueden cambiar (D-55).
 5. **Iniciar:** **"Iniciar partida"**, confirmar, y después **"Iniciar <período> 1"**.
+6. **Cierre:** al terminar el último período la partida pasa a **"Pendiente de evaluación"**. Dana evalúa cada meta en **Metas** y toca **"Finalizar partida"**. **Los objetivos secretos los revela y los evalúa la Master de palabra en el cierre**, departamento por departamento: la app no los evalúa ni los muestra a los demás.
+
+**En cada partida siguiente** (la que se crea después de una completada):
+
+- **Metas:** hay que cargarlas de nuevo; no se heredan (D-57).
+- **KPIs:** revisar los heredados. Arrancan con los valores finales de la anterior, "Heredado" y protegidos; si querés otro valor, pasalo a "Redefinido" (D-56).
+- **Fichas:** se copian de la partida anterior; revisalas y configurá las revelaciones antes de iniciar, igual que en la primera.
 
 En **Equipos** solo aparecen los miembros activos de la institución. Por D-48, la Master, el Co-Master y el Observador de una campaña no pueden estar en los equipos de sus partidas: no aparecen en la lista.
