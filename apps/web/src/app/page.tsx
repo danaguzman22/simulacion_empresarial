@@ -1,10 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Activity, ArrowRight, Gauge, Users } from "lucide-react";
 import { dark } from "@/components/shared/dark-theme";
 import { signupEnabled } from "@/features/auth/domain/signup";
 import { isTeacherAccount } from "@/features/auth/repositories/teacher-access.repository";
-import { continueHref, doors, sessionLinks, showDoors, signupOption } from "@/features/home/domain/home";
+import { continueHref, enterHref, sessionLinks, showDoors, signupOption } from "@/features/home/domain/home";
 import styles from "@/features/home/components/home.module.css";
 import { getSession } from "@/features/session/application/get-session";
 import { signOut } from "@/features/session/application/session-actions";
@@ -25,8 +26,9 @@ const steps = [
 ];
 
 // #129: the home page in the dark neutral theme. Hero with the night-office image as background and the NEXUS
-// logotype; "Ingresar" opens the two doors (D-31); "Registrarse" only with the sign-up open, otherwise "Acceso por
-// invitación" (D-51). With a session there is no presentation: a short welcome with "Ir a mi panel" and Cerrar sesión (D-40).
+// logotype; "Ingresar" goes to "¿Cómo querés entrar?" (/ingresar, #141) with the two doors (D-31); "Registrate" only with the
+// sign-up open, otherwise "Acceso por invitación" (D-51). With a session there is no presentation: a short welcome with
+// "Ir a mi panel" and Cerrar sesión (D-40).
 export default async function Home({ searchParams }: { searchParams: Promise<{ ingresar?: string }> }) {
   const session = await getSession();
   // #72: with a session, the home page says who is here instead of showing the doors as if nobody were.
@@ -35,12 +37,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
     ? roleLabel({ area: "panel", active: session.active, bestRole: session.active?.role === "teacher" ? null : await readBestCampaignRole(session.userId, session.active?.id ?? null) })
     : roleLabel({ area: "participant", active: session.active });
   const signup = signupOption(signupEnabled(process.env.SIGNUP_ENABLED));
-  const choosing = !session && showDoors((await searchParams).ingresar);
-  const enter = "/?ingresar=1#ingresar";
+  // #141: the old address of the doors goes to their own screen.
+  if (!session && showDoors((await searchParams).ingresar)) redirect(enterHref);
+  const enter = enterHref;
   const button = `inline-flex items-center justify-center gap-2 rounded-xl font-black ${dark.primary} ${dark.focus}`;
   const outline = `items-center justify-center rounded-xl border-2 border-[#2F3D4C] font-bold text-[#E6EDF3] hover:bg-[#263344] ${dark.focus}`;
-  // On the phone the header keeps only "Ingresar"; the invitation line is under the big button.
-  const headerOutline = `${outline} hidden min-h-11 px-4 text-sm sm:inline-flex`;
 
   const logo = <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>;
 
@@ -66,14 +67,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
   return <div className={`min-h-screen font-sans ${dark.page}`}>
     <header className="border-b border-[#2F3D4C]">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
+      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
         {logo}
-        <nav aria-label="Acceso" className="flex items-center gap-2">
-          {signup.kind === "register"
-            ? <Link href={signup.href} className={headerOutline}>{signup.label}</Link>
-            : <a href="#invitacion" title={signup.note} className={headerOutline}>{signup.label}</a>}
-          <Link href={enter} className={`${button} min-h-11 px-5 text-sm`}>Ingresar</Link>
-        </nav>
+        {/* #141: a tag, not a button: no border, no hover, not focusable. The phone shows only "Versión piloto". */}
+        <span className="rounded-full bg-[#38BDF8]/10 px-3 py-1 text-xs font-bold text-[#7DD3FC]">Versión piloto{signup.kind === "invitation" && <span className="hidden sm:inline"> · Acceso por invitación</span>}</span>
       </div>
     </header>
 
@@ -99,14 +96,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
           </div>
         </div>
       </section>
-
-      {choosing && <section id="ingresar" aria-label="Elegí cómo entrar" className="mx-auto grid max-w-6xl gap-4 px-4 pb-10 sm:grid-cols-2">
-        {doors.map(door => <Link key={door.key} href={door.href} className={`${dark.card} block p-6 hover:bg-[#263344] ${dark.focus}`}>
-          <p className="text-lg font-extrabold">{door.title}</p>
-          <p className={`mt-1 text-sm ${dark.muted}`}>{door.description}</p>
-          <span className={`mt-4 flex min-h-11 items-center justify-center rounded-xl text-sm font-black ${door.primary ? dark.primary : "border-2 border-[#38BDF8] text-[#7DD3FC]"}`}>{door.action}</span>
-        </Link>)}
-      </section>}
 
       <section className="mx-auto max-w-6xl px-4 py-10">
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Qué ofrece NEXUS?</h2>

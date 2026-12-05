@@ -1,11 +1,15 @@
 // #129: rules of the home page (pure, covered by unit tests).
-export type Door = { key: "participant" | "admin"; title: string; description: string; action: string; href: string; primary: boolean };
+export type Door = { key: "participant" | "admin"; title: string; description: string; action: string; href: string; image: string; primary: boolean };
 
 // D-31: two doors. Entering through one does not grant permissions.
+// #141: they live on their own screen, "¿Cómo querés entrar?" (/ingresar), each card with its image on top.
 export const doors: Door[] = [
-  { key: "participant", title: "Participante", description: "Tus partidas, tu ficha y el dashboard.", action: "Entrar como participante", href: "/login/alumno", primary: true },
-  { key: "admin", title: "Administración", description: "Docentes, Masters e instituciones.", action: "Entrar a administración", href: "/login/master", primary: false },
+  { key: "participant", title: "Participante", description: "Jugás en un equipo: tu ficha, tus habilidades y el dashboard de la partida.", action: "Entrar como participante", href: "/login/alumno", image: "/ingreso/elegir-participante.webp", primary: true },
+  { key: "admin", title: "Administración", description: "Para Masters, docentes e instituciones: preparás las empresas y campañas y conducís las partidas.", action: "Entrar a administración", href: "/login/master", image: "/ingreso/elegir-administracion.webp", primary: false },
 ];
+
+// #141: every "Ingresar" of the home page goes to the screen with the two doors.
+export const enterHref = "/ingresar";
 
 // D-51: with SIGNUP_ENABLED=false nobody registers; the home page explains how to get an account instead.
 export function signupOption(open: boolean) {
@@ -14,7 +18,7 @@ export function signupOption(open: boolean) {
     : { kind: "invitation" as const, label: "Acceso por invitación", note: "Pedile tu usuario a quien organiza la simulación: tu docente o tu institución." };
 }
 
-// "Ingresar" opens the choice of door (?ingresar=1) on the same page; only "1" counts.
+// The old address of the doors (?ingresar=1, inside the home page) now redirects to /ingresar; only "1" counts.
 export function showDoors(value: unknown) {
   return value === "1";
 }
