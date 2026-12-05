@@ -44,3 +44,10 @@ export function nextGameSequence(maxSequence: number | null): number {
   }
   return next;
 }
+
+// D-58 (#153): "Reiniciar esta partida" (danger zone) only in preparation after a start, active or paused. Never in
+// evaluation (the goals are being evaluated: finish it and use "Crear partida siguiente") nor completed (historical).
+export const resettableStatuses: readonly GameStatus[] = ["draft", "ready", "active", "paused"];
+export function canResetGame(status: GameStatus, hasResetSnapshots: boolean) {
+  return hasResetSnapshots && resettableStatuses.includes(status);
+}
