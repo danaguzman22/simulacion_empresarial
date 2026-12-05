@@ -1,0 +1,15 @@
+/* #141: the night-office image behind the login screens, fading at the borders and darkened so the logotype and the
+   card read on top. Phone: it covers the top part and fades down; PC: the whole window, fading at the four borders. */
+.image { position: absolute; left: 0; right: 0; top: 0; height: 62svh;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 40%, transparent 100%); }
+.image img { object-fit: cover; object-position: 50% 55%; }
+.shade { position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(18, 26, 36, 0.55) 0%, rgba(18, 26, 36, 0.75) 60%, rgba(18, 26, 36, 0.95) 100%); }
+@media (min-width: 768px) {
+  .image { inset: 0; height: auto;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 15%, #000 85%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 85%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0%, #000 15%, #000 85%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 10%, #000 85%, transparent 100%);
+    -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .shade { background: radial-gradient(ellipse 45% 75% at 50% 50%, rgba(18, 26, 36, 0.85) 0%, rgba(18, 26, 36, 0.65) 60%, rgba(18, 26, 36, 0.45) 100%); }
+}
