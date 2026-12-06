@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { teachingInstitutions } from "@/features/institutions/repositories/institution.repository";
+import { pendingRequestsByInstitution, teachingInstitutions } from "@/features/institutions/repositories/institution.repository";
+import { pendingRequestsNotice } from "@/features/institutions/domain/institution";
 import { isTeacherAccount } from "@/features/auth/repositories/teacher-access.repository";
 import { getActiveInstitutionId } from "@/features/session/application/get-session";
 import { UserBar } from "@/features/session/components/UserBar";
@@ -7,7 +8,7 @@ import { findSharedCampaigns } from "@/features/campaigns/repositories/campaign.
 import { SharedCampaigns } from "@/features/campaigns/components/SharedCampaigns";
 import { createCompanyNotice, panelLayout, panelView } from "@/features/companies/domain/panel";
 import Image from "next/image";
-import { Building2, ChevronRight, Plus } from "lucide-react";
+import { ArrowRight, Building2, ChevronRight, Plus, UserPlus } from "lucide-react";
 import { dark } from "@/components/shared/dark-theme";
 import {
   redirect,
@@ -53,6 +54,8 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
   const layout = panelLayout({ canCreate: institutions.length > 0, companies: companies.length, shared: shared.length });
   // Pilot front: sober Panel in the dark neutral theme, with tabs when there is more than one section.
   const view = panelView(layout, (await searchParams).vista);
+  // #170: pending access requests of every institution the person administers, with a direct link to them.
+  const pending = pendingRequestsNotice(await pendingRequestsByInstitution(userId));
   const tabLabels = { campanas: ["Campañas donde participo", shared.length], empresas: ["Mis empresas", companies.length] } as const;
 
   return <div className={`min-h-screen font-sans ${dark.page}`}>
@@ -66,6 +69,10 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
     <main className="mx-auto max-w-6xl px-4 py-6">
       <h1 className="text-3xl font-extrabold">Panel</h1>
       <p className={`text-sm ${dark.muted}`}>Tus empresas simuladas y las campañas donde participás.</p>
+      {pending && <section aria-label="Solicitudes de acceso" className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#7A4A16] bg-[#3A2A17]/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-3 font-bold text-[#FDBA74]"><UserPlus aria-hidden className="h-5 w-5 shrink-0" />{pending.text}</p>
+        <ul className="flex flex-wrap gap-2">{pending.links.map(link => <li key={link.href}><Link href={link.href} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-bold ${dark.secondary} ${dark.focus}`}>{link.label}<ArrowRight aria-hidden className="h-4 w-4" /></Link></li>)}</ul>
+      </section>}
       {view.tabs.length > 1 && <nav aria-label="Secciones del panel" className="mt-5 grid gap-2 sm:flex">
         {view.tabs.map(tab => <Link key={tab} href={`/master?vista=${tab}`} aria-current={tab === view.current ? "page" : undefined}
           className={`flex min-h-11 items-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-bold ${dark.focus} ${tab === view.current ? dark.tabActive : `border border-[#2F3D4C] ${dark.tabIdle}`}`}>
