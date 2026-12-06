@@ -20,4 +20,18 @@ assert.deepEqual(plain(m.sessionLinks(false,false)),[]);
 assert.deepEqual(plain(m.sessionLinks(true,false)),[{label:'Entrar como participante',href:'/alumno'}]);
 assert.deepEqual(plain(m.sessionLinks(false,true)),[{label:'Administración de NEXUS',href:'/nexus'}]);
 assert.deepEqual(plain(m.sessionLinks(true,true).map(l=>l.href)),['/alumno','/nexus']);
-console.log('PASS home: two doors on /ingresar, sign-up or invitation, doors only with ?ingresar=1, continue by role, welcome links');
+// #161: the header menu, in the order of the sections, and every section exists in the page with its anchor.
+assert.deepEqual(plain(m.homeSections),[{id:'que-es',label:'¿Qué es NEXUS?'},{id:'que-ofrece',label:'¿Qué ofrece?'},{id:'como-funciona',label:'¿Cómo funciona?'}]);
+const page=fs.readFileSync(base+'/src/app/page.tsx','utf8');for(const s of m.homeSections)assert.match(page,new RegExp('id="'+s.id+'"'),s.id);
+// The fixed header: always visible near the top; hides after scrolling down more than the slack; comes back after
+// scrolling up more than the slack; small movements change nothing; locked (phone menu open, keyboard focus) stays visible.
+const step=(s,y,locked)=>m.nextHeaderScroll(s,y,locked);let s={hidden:false,anchor:0};
+s=step(s,60);assert.equal(s.hidden,false,'near the top');
+s=step(s,300);assert.equal(s.hidden,true,'scrolled down');
+s=step(s,295);assert.equal(s.hidden,true,'small move up: still hidden');s=step(s,290);assert.equal(s.hidden,true);
+s=step(s,280);assert.equal(s.hidden,false,'up more than the slack, adding small moves');
+s=step(s,285);assert.equal(s.hidden,false,'small move down: still visible');
+s=step(s,600,true);assert.equal(s.hidden,false,'locked: never hides');
+s=step(s,700);assert.equal(s.hidden,true);s=step(s,900);assert.equal(s.hidden,true);s=step(s,890);assert.equal(s.hidden,true,'reversal measured from the lowest point');
+s=step(s,40);assert.equal(s.hidden,false,'back near the top');
+console.log('PASS home: two doors on /ingresar, sign-up or invitation, doors only with ?ingresar=1, continue by role, welcome links, section menu, header that hides and comes back');

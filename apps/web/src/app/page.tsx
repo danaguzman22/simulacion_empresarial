@@ -7,6 +7,7 @@ import { signupEnabled } from "@/features/auth/domain/signup";
 import { isTeacherAccount } from "@/features/auth/repositories/teacher-access.repository";
 import { continueHref, enterHref, sessionLinks, showDoors, signupOption } from "@/features/home/domain/home";
 import styles from "@/features/home/components/home.module.css";
+import { HomeHeader } from "@/features/home/components/HomeHeader";
 import { getSession } from "@/features/session/application/get-session";
 import { signOut } from "@/features/session/application/session-actions";
 import { roleLabel } from "@/features/session/domain/session";
@@ -49,6 +50,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
   const button = `inline-flex items-center justify-center gap-2 rounded-xl font-black ${dark.primary} ${dark.focus}`;
   const outline = `items-center justify-center rounded-xl border-2 border-[#2F3D4C] font-bold text-[#E6EDF3] hover:bg-[#263344] ${dark.focus}`;
 
+  // #161: the line between sections: thin, #2F3D4C, as wide as the content and fading at both ends.
+  const line = <div aria-hidden className="h-px bg-[linear-gradient(90deg,transparent,#2F3D4C_20%,#2F3D4C_80%,transparent)]" />;
+  const divider = <div className="mx-auto max-w-6xl px-4">{line}</div>;
+  // The sections stop below the fixed header when reached from the menu.
+  const anchor = "scroll-mt-20";
   const logo = <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>;
 
   if (session) return <div className={`flex min-h-svh flex-col font-sans ${dark.page}`}>
@@ -72,13 +78,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
   </div>;
 
   return <div className={`min-h-screen font-sans ${dark.page}`}>
-    <header className="border-b border-[#2F3D4C]">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-        {logo}
-        {/* #141: a tag, not a button: no border, no hover, not focusable. The phone shows only "Versión piloto". */}
-        <span className="rounded-full bg-[#38BDF8]/10 px-3 py-1 text-xs font-bold text-[#7DD3FC]">Versión piloto{signup.kind === "invitation" && <span className="hidden sm:inline"> · Acceso por invitación</span>}</span>
-      </div>
-    </header>
+    {/* #161: fixed header with the section menu; it hides while scrolling down and comes back when scrolling up. */}
+    <HomeHeader logo={logo} invitation={signup.kind === "invitation"} />
 
     <main>
       <section className={styles.hero}>
@@ -103,7 +104,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10">
+      {divider}
+
+      <section id="que-es" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
         <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-12">
           <div>
             <h2 className="text-2xl font-extrabold md:text-3xl">¿Qué es NEXUS?</h2>
@@ -111,10 +114,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
           </div>
           <div className={`space-y-5 text-base leading-7 ${dark.soft}`}>{about.map(text => <p key={text.slice(0, 24)}>{text}</p>)}</div>
         </div>
-        <p className="mt-10 border-t border-[#2F3D4C] pt-8 text-center text-[clamp(1.25rem,2.6vw,1.75rem)] font-extrabold leading-snug text-[#7DD3FC]">Porque las decisiones se entienden mejor cuando se toman.</p>
+        <div className="mt-10">{line}</div>
+        <p className="mt-8 text-center text-[clamp(1.25rem,2.6vw,1.75rem)] font-extrabold leading-snug text-[#7DD3FC]">Porque las decisiones se entienden mejor cuando se toman.</p>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10">
+      {divider}
+
+      <section id="que-ofrece" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Qué ofrece NEXUS?</h2>
         <p className={`mt-2 text-center text-base ${dark.soft}`}>Todo lo que necesita una simulación para sentirse real.</p>
         <ul className="mt-8 grid gap-4 md:grid-cols-3">
@@ -126,7 +132,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         </ul>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-10">
+      {divider}
+
+      <section id="como-funciona" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Cómo funciona?</h2>
         <p className={`mt-2 text-center text-base ${dark.soft}`}>Tres pasos, una empresa entera en juego.</p>
         <ol className="relative mt-10 grid gap-8 md:grid-cols-3">
@@ -139,7 +147,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         </ol>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-6">
+      {divider}
+
+      <section className="mx-auto max-w-6xl px-4 pb-16 pt-10">
         <div className="relative overflow-hidden rounded-3xl border border-[#2F3D4C] bg-[linear-gradient(120deg,#0E3A5C_0%,#202B38_60%)] p-8 md:flex md:items-center md:justify-between md:p-10">
           <div aria-hidden className={`pointer-events-none absolute inset-0 ${styles.stripes}`} />
           <div className="relative"><p className="text-2xl font-extrabold md:text-3xl">¿Tu equipo está listo para el desafío?</p><p className={`mt-2 text-sm ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución, y empezá a jugar.</p></div>
