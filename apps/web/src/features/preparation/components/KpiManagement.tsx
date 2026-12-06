@@ -14,7 +14,6 @@ import {
 import type {
   PreparationData,
 } from "./PreparationForm";
-import { CompactRow, type RowPanel } from "@/components/shared/CompactRow";
 import { SaveSwitch } from "@/components/shared/SaveSwitch";
 import { KpiDefinitionForm } from "./KpiDefinitionForm";
 
@@ -34,7 +33,7 @@ type OrdinalOption = {
   position: number;
 };
 
-function Operation({
+export function Operation({
   gameId,
   data,
   kpiId,
@@ -175,7 +174,7 @@ function Operation({
 }
 
 // #174: bare shows only the form (inside a compact row), without its own "Editar definición" fold.
-function Editor({
+export function Editor({
   kpi,
   gameId,
   data,
@@ -589,43 +588,8 @@ function description(
   return `${kpi.name} · ${kpi.unit}`;
 }
 
-// #174: the KPIs of this game as compact rows: name and unit, the "Obligatorio" switch (saved with one tap) and "⋯"
-// with "Editar definición" and "Quitar de esta partida". The inherited ones are configured above (SourceKpiConfiguration).
-export function KpiManagement({
-  gameId,
-  data,
-}: {
-  gameId: string;
-  data: PreparationData;
-}) {
-  const own = data.definitions.filter(definition => !data.predecessor.some(k => k.id === definition.id));
-  if (!own.length) return null;
-  return <ul className="mt-4 space-y-2" aria-label="KPIs de esta partida">
-    {own.map(definition => {
-      const kpi = data.catalog.find(candidate => candidate.id === definition.id)!;
-      const panels: RowPanel[] = [
-        kpi.canManage
-          ? { key: "edit", label: "Editar definición", content: <Editor kpi={kpi} gameId={gameId} data={data} bare /> }
-          : { key: "edit", label: "Ver definición", content: <p className="mt-2 text-sm text-[#9FB0C2]">Definición protegida por uso histórico o por una partida no editable.</p> },
-        { key: "remove", label: "Quitar de esta partida", danger: true, content: <Operation gameId={gameId} data={data} kpiId={definition.id} operation="remove_kpi" label="Confirmar: quitar de esta partida">
-          <p className="text-sm text-[#C2CDD8]">Se quitarán la asociación y su valor de preparación, si existe. El catálogo y las otras partidas se conservan.</p>
-          <label className="flex gap-2 text-sm"><input type="checkbox" name="confirmed" required /> Confirmo quitar este KPI y su valor de esta partida.</label>
-        </Operation> },
-      ];
-      return <CompactRow key={definition.id} title={definition.name} meta={kpiMeta(definition)} menuLabel={`Acciones de ${definition.name}`} panels={panels}
-        aside={<KpiRequiredSwitch gameId={gameId} data={data} kpiId={definition.id} required={definition.required} />} />;
-    })}
-  </ul>;
-}
-
-function kpiMeta(definition: PreparationData["definitions"][number]) {
-  return definition.valueType === "ordinal"
-    ? `Por niveles · ${definition.ordinalOptions.map(option => option.label).join(" · ")}`
-    : `${definition.unit} · ${definition.precision} decimales`;
-}
-
 // #174: "Obligatorio" saved with one tap: the same "set_required" the old "Guardar obligatoriedad" form sent.
-function KpiRequiredSwitch({ gameId, data, kpiId, required }: { gameId: string; data: PreparationData; kpiId: string; required: boolean }) {
+export function KpiRequiredSwitch({ gameId, data, kpiId, required }: { gameId: string; data: PreparationData; kpiId: string; required: boolean }) {
   return <SaveSwitch label="Obligatorio" checked={required} action={next => {
     const form = new FormData();
     for (const [key, value] of Object.entries({ gameId, kpiId, operation: "set_required", operationId: crypto.randomUUID(), revision: String(data.revision), catalogToken: data.catalogToken })) form.set(key, value);

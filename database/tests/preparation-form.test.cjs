@@ -11,7 +11,12 @@ const code = ts.transpileModule(fs.readFileSync(base + '/src/features/preparatio
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,jsx:ts.JsxEmit.ReactJSX}
 }).outputText;
 vm.runInNewContext(code,{exports:exportsObject,require(name) {
-  if(name === 'react') return {useActionState:()=>[{},()=>{},false],useRef:()=>({current:null}),useState:initial=>[initial,()=>{}]};
+  if(name === 'react') return {useActionState:()=>[{},()=>{},false],useRef:()=>({current:null}),useState:initial=>[typeof initial==='function'?initial():initial,()=>{}],useId:()=>'prep'};
+  // #174: the unified KPI list also renders the row pieces (switch, menu, editor) and the check icon.
+  if(name === 'lucide-react') return {Check:function Check(){}};
+  if(name === '@/components/shared/RowMenu') return {RowMenu:function RowMenu(){}};
+  if(name === './KpiManagement') return {Editor:function Editor(){},KpiRequiredSwitch:function KpiRequiredSwitch(){},Operation:function Operation(){}};
+  if(name === '@/components/shared/dark-theme') {const m={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(base+'/src/components/shared/dark-theme.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:m});return m;}
   if(name === '../application/preparation-actions') return {savePreparationAction:()=>{}};
   if(name === '@/features/games/domain/game') {const gameExports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(base+'/src/features/games/domain/game.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:gameExports,Object});return gameExports;}
   return requireWeb(name);
@@ -22,7 +27,7 @@ const definitions = [
   {id:'optional',name:'Optional',valueType:'numeric',inherited:true,required:false,unit:'',precision:0},
   {id:'local',name:'Satisfaccion',valueType:'numeric',inherited:false,required:true,unit:'puntos',precision:0}
 ];
-const tree = exportsObject.PreparationForm({gameId:'game',data:{revision:1,catalogToken:'token',source:{name:'Primera partida'},sources:[],definitions,values:[{kpiId:'cash',value:'7000'},{kpiId:'inventory',value:'low'},{kpiId:'local',value:'88'}]}});
+const tree = exportsObject.PreparationForm({gameId:'game',data:{revision:1,catalogToken:'token',source:{name:'Primera partida'},sources:[],catalog:[],definitions,values:[{kpiId:'cash',value:'7000'},{kpiId:'inventory',value:'low'},{kpiId:'local',value:'88'}]}});
 // Apply successful-control rules to the rendered form, including disabled fields.
 const form = new FormData();
 const controls = [];
@@ -47,7 +52,7 @@ assert(controls.some(c=>c.name==='value:local' && !c.disabled && c.type!=='hidde
 console.log('PASS: inherited numeric/ordinal inputs disabled; hidden values submitted exactly once, including empty optional KPI; local input editable.');
 controls.length = 0;
 for (const key of [...form.keys()]) form.delete(key);
-const flexibleData = {revision:2,catalogToken:'token',source:{name:'Anterior'},sources:[],
+const flexibleData = {revision:2,catalogToken:'token',source:{name:'Anterior'},sources:[],catalog:[],
   predecessor:[{id:'cash'},{id:'inventory'},{id:'optional'},{id:'excluded'}],
   definitions:definitions.map(d=>({...d,origin:d.id==='local'?'new':d.id==='inventory'?'redefined':'inherited'})),
   values:[{kpiId:'cash',value:'7000'},{kpiId:'inventory',value:'low'},{kpiId:'local',value:'88'}]};

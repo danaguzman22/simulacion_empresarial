@@ -1,6 +1,5 @@
 import {
   AddKpi,
-  KpiManagement,
 } from "./KpiManagement";
 import { FloatingPanel } from "@/components/shared/FloatingPanel";
 import { SourceKpiConfiguration } from "./SourceKpiConfiguration";
@@ -17,17 +16,6 @@ export function InitialConfiguration({
   gameId: string;
   data: PreparationData;
 }) {
-  const missing =
-    data.definitions.filter(
-      (definition) =>
-        definition.required &&
-        !data.values.some(
-          (value) =>
-            value.kpiId ===
-            definition.id
-        )
-    );
-
   function displayValue(
     definition:
       PreparationData["definitions"][number],
@@ -60,42 +48,24 @@ export function InitialConfiguration({
       className="mt-8 rounded-3xl border border-[#2F3D4C] bg-[#202B38] p-6 md:p-8"
     >
       {/* #174: "+ Agregar KPI" (catalog or new) next to the title; the KPIs as compact rows; the initial values below. */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2
           id="initial-configuration"
-          className="text-2xl font-black"
+          className="text-xl font-black sm:text-2xl"
         >
           Configuración inicial
         </h2>
-        {data.canEdit && <FloatingPanel key={`add:${data.revision}:${data.catalogToken}`} label="Agregar KPI" width="sm:w-[34rem]"><AddKpi gameId={gameId} data={data} /></FloatingPanel>}
+        {data.canEdit && <FloatingPanel key={`add:${data.revision}:${data.catalogToken}`} label="Agregar KPI" width="sm:w-[34rem]" compact><AddKpi gameId={gameId} data={data} /></FloatingPanel>}
       </div>
 
-      <p className="mt-2 text-sm text-[#9FB0C2]">
-        Preparación · Revisión{" "}
-        {data.revision}
-      </p>
-
-      <p className="mt-3 text-sm">
-        {data.source
-          ? `Base: cierre de ${data.source.name}. Elegí qué KPIs incluir y si querés heredar o definir sus valores iniciales.`
-          : "Sin snapshot de origen. Los valores se configuran en esta preparación."}
+      {/* #174: less technical text; the revision number is no longer shown. */}
+      <p className="mt-2 text-sm text-[#C2CDD8]">
+        {data.source ? "Valores heredados de la partida anterior." : "Partida nueva: cargá los valores iniciales."}
       </p>
 
       <SourceKpiConfiguration gameId={gameId} data={data} />
-      {data.canEdit && (
-        <KpiManagement
-          key={`management:${data.revision}:${data.catalogToken}`}
-          gameId={gameId}
-          data={data}
-        />
-      )}
-      {missing.length > 0 && (
-        <p className="mt-3 text-sm text-amber-300">
-          Preparación incompleta:{" "}
-          {missing.length} KPI(s)
-          obligatorio(s) pendiente(s).
-        </p>
-      )}
+
+
 
       {data.definitions.length ===
       0 ? (
