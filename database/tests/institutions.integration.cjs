@@ -106,6 +106,10 @@ async function main() {
  await assert.rejects(repo.resolveRequest(otherAdmin,i,request.id,'approved'));
  assert.equal((await sql`select * from institution_members where profile_id=${student}`).length,0);
  assert.equal((await repo.readInstitution(master,i)).requests[0].email,'student@test.test');
+ // #170: the Panel notice counts the same pending requests the detail lists, only for the admins of that institution.
+ assert.equal(JSON.stringify((await repo.pendingRequestsByInstitution(master)).filter(r=>r.id===i).map(r=>r.count)),'[1]');
+ assert.equal((await repo.pendingRequestsByInstitution(student)).length,0);
+ assert.equal((await repo.pendingRequestsByInstitution(otherAdmin)).some(r=>r.id===i),false);
  await assert.rejects(repo.readInstitution(student,i));
  await repo.resolveRequest(master,i,request.id,'rejected');
  assert.equal((await sql`select * from institution_members where profile_id=${student}`).length,0);
