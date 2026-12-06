@@ -52,6 +52,21 @@ export async function resolveRequest(actor: string, institutionId: string, reque
     await tx.update(requests).set({ status: decision, resolvedBy: actor, resolvedAt: new Date() }).where(eq(requests.id, requestId));
   });
 }
+// #170: pending access requests of every institution the person administers (active admin), counted with the same
+// database function the institution detail lists them with, so the Panel notice and the list always agree.
+export async function pendingRequestsByInstitution(actor: string) {
+  return db.transaction(async tx => {
+    const mine = await tx.select({ id: institutions.id, name: institutions.name }).from(members).innerJoin(institutions, eq(institutions.id, members.institutionId))
+      .where(and(eq(members.profileId, actor), eq(members.role, "admin"), eq(members.status, "active"))).orderBy(asc(institutions.name), asc(institutions.id));
+    const rows: { id: string; name: string; count: number }[] = [];
+    for (const institution of mine) {
+      const pending = await tx.execute<{ id: string }>(sql`select id from public.institution_pending_requests(${institution.id}::uuid, ${actor}::uuid)`);
+      if (pending.length) rows.push({ ...institution, count: pending.length });
+    }
+    return rows;
+  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+}
+
 export async function readInstitution(actor: string, institutionId: string) {
   validId(institutionId);
   return db.transaction(async tx => {

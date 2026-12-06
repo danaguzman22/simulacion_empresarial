@@ -22,12 +22,14 @@ export function ProfileData({ data }: { data: Profile }) {
 
 const contactKinds: Record<string, string> = { institutional: "Contacto institucional", responsible: "Responsable principal", alternate: "Contacto alternativo" };
 export type ContactRow = { id: string; kind: string; name: string | null; position: string | null; area: string | null; email: string | null; phone: string | null };
-export function ContactList({ contacts }: { contacts: ContactRow[] }) {
-  if (!contacts.length) return <p className="text-sm text-slate-400">Sin contactos cargados (institución anterior al registro con contactos).</p>;
-  return <ul className="space-y-2 text-sm">{contacts.map(c => <li key={c.id} className="rounded-lg border border-white/10 p-3">
+// #170: tone "dark" for the institution detail of its admins; NEXUS administration keeps its look.
+export function ContactList({ contacts, tone }: { contacts: ContactRow[]; tone?: "dark" }) {
+  const d = tone === "dark", soft = d ? "text-[#C2CDD8]" : "text-slate-300";
+  if (!contacts.length) return <p className={`text-sm ${d ? "text-[#9FB0C2]" : "text-slate-400"}`}>Sin contactos cargados (institución anterior al registro con contactos).</p>;
+  return <ul className={`space-y-2 text-sm ${d ? "space-y-3" : ""}`}>{contacts.map(c => <li key={c.id} className={d ? "rounded-2xl border border-[#2F3D4C] bg-[#202B38] p-4" : "rounded-lg border border-white/10 p-3"}>
     <p className="font-semibold">{contactKinds[c.kind] ?? c.kind}</p>
-    <p className="text-slate-300">{[c.name, c.position, c.area].filter(Boolean).join(" · ")}</p>
-    <p className="text-slate-300">{[c.email, c.phone].filter(Boolean).join(" · ")}</p>
+    <p className={soft}>{[c.name, c.position, c.area].filter(Boolean).join(" · ")}</p>
+    <p className={`${soft} [overflow-wrap:anywhere]`}>{[c.email, c.phone].filter(Boolean).join(" · ")}</p>
   </li>)}</ul>;
 }
 
