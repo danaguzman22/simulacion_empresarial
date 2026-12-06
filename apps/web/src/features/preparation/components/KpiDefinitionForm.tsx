@@ -108,15 +108,19 @@ const emptyFields: KpiFields = {
 const inputClass =
   "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-[#E6EDF3] focus:outline-2 focus:outline-[#7DD3FC]";
 
+// #174: bare shows only the form (inside the "+ Agregar KPI" floating panel), without its own fold.
 export function KpiDefinitionForm({
   gameId,
   revision,
   catalogToken,
+  bare = false,
 }: {
   gameId: string;
   revision: number;
   catalogToken: string;
+  bare?: boolean;
 }) {
+  const Shell = bare ? "div" : "details";
   const operationId =
     useRef<string | null>(
       null
@@ -315,10 +319,10 @@ export function KpiDefinitionForm({
   }
 
   return (
-    <details className="mt-6 rounded-2xl border border-[#2F3D4C] p-5">
-      <summary className="cursor-pointer font-bold">
+    <Shell className={bare ? "" : "mt-6 rounded-2xl border border-[#2F3D4C] p-5"}>
+      {!bare && <summary className="cursor-pointer font-bold">
         Crear KPI y agregarlo a esta partida
-      </summary>
+      </summary>}
 
       <p className="mt-3 text-sm text-[#9FB0C2]">
         La definición queda disponible
@@ -772,6 +776,6 @@ export function KpiDefinitionForm({
           </>
         )}
       </form>
-    </details>
+    </Shell>
   );
 }
