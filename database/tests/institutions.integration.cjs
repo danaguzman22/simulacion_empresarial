@@ -91,6 +91,9 @@ async function main() {
  console.log('PASS upgrade 0029 -> 0030: original data and legacy permissions preserved; Start/Reset work while unlinked; no new grants');
  const i=await require('./institution-fixture.cjs')(sql,[master],master),j=await require('./institution-fixture.cjs')(sql,[otherAdmin],otherAdmin);
  const mine=await repo.myInstitutions(student,'Test');assert.equal(mine.memberships.length,0);assert.equal(mine.results.length,2);
+ // #165: "Unirme" without a search lists the institutions (same data as the search, by name, at most 30); the other screens do not.
+ const browse=await repo.myInstitutions(student,'',true),all=(await sql`select name from institutions order by name, id limit 30`).map(r=>r.name);assert.deepEqual(browse.results.map(r=>r.name),all);assert(browse.results.length>=2);
+ assert.equal((await repo.myInstitutions(student,'')).results.length,0);
  await Promise.all([repo.requestAccess(student,i,'Request'),repo.requestAccess(student,i,'Duplicate')]);
  let request=(await sql`select * from institution_access_requests where profile_id=${student} and institution_id=${i}`)[0];
  assert.equal((await sql`select * from institution_access_requests where profile_id=${student} and institution_id=${i}`).length,1);
