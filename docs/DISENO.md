@@ -54,7 +54,7 @@ Ancho del contenido: 1152 px (`max-w-6xl`), con 16 px a cada lado; en la portada
 - **12 px:** botones y campos (`rounded-xl`).
 - **16 px:** tarjetas, filas compactas, recuadros flotantes (`rounded-2xl`).
 - **24 px:** contenedores grandes de una sección (`rounded-3xl`).
-- **Completo:** etiquetas, interruptores y botones redondos de ícono (`rounded-full`).
+- **Completo:** etiquetas, interruptores, botones redondos de ícono y los círculos numerados de la portada (56 px, con un halo celeste suave) (`rounded-full`).
 
 ## 4. Tipografía
 

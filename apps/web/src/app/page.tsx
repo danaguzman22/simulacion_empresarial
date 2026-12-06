@@ -139,11 +139,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Cómo funciona?</h2>
         <p className={`mt-2 text-center text-base ${dark.soft}`}>Tres pasos, una empresa entera en juego.</p>
         <ol className="relative mt-10 grid gap-8 md:grid-cols-3">
-          {/* #180: 48 px circles, a more visible light blue line and more contrast in the texts. */}
-          <span aria-hidden className="absolute left-[16.6%] right-[16.6%] top-6 hidden h-0.5 bg-[linear-gradient(90deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:block" />
-          <span aria-hidden className="absolute bottom-10 left-6 top-6 w-0.5 bg-[linear-gradient(180deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:hidden" />
+          {/* #180: 56 px circles with a soft light blue halo, a more visible light blue line and more contrast in the texts. */}
+          <span aria-hidden className="absolute left-[16.6%] right-[16.6%] top-7 hidden h-0.5 bg-[linear-gradient(90deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:block" />
+          <span aria-hidden className="absolute bottom-10 left-7 top-7 w-0.5 bg-[linear-gradient(180deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:hidden" />
           {steps.map((step, i) => <li key={step.title} className="relative flex gap-4 md:flex-col md:items-center md:text-center">
-            <span className="relative z-10 grid h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-[#38BDF8] bg-[#121A24] text-lg font-black text-[#7DD3FC] shadow-[0_0_0_4px_rgba(56,189,248,0.12)]">{i + 1}</span>
+            <span className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-[#38BDF8] bg-[#121A24] text-xl font-black text-[#7DD3FC] shadow-[0_0_0_4px_rgba(56,189,248,0.12)]">{i + 1}</span>
             <div><h3 className="text-lg font-extrabold md:mt-4">{step.title}</h3><p className={`mt-1 text-sm leading-6 ${dark.soft}`}>{step.text}</p></div>
           </li>)}
         </ol>
