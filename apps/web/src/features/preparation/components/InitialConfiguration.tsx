@@ -1,11 +1,9 @@
 import {
+  AddKpi,
   KpiManagement,
 } from "./KpiManagement";
+import { FloatingPanel } from "@/components/shared/FloatingPanel";
 import { SourceKpiConfiguration } from "./SourceKpiConfiguration";
-
-import {
-  KpiDefinitionForm,
-} from "./KpiDefinitionForm";
 
 import {
   PreparationForm,
@@ -61,12 +59,16 @@ export function InitialConfiguration({
       aria-labelledby="initial-configuration"
       className="mt-8 rounded-3xl border border-[#2F3D4C] bg-[#202B38] p-6 md:p-8"
     >
-      <h2
-        id="initial-configuration"
-        className="text-2xl font-black"
-      >
-        Configuración inicial
-      </h2>
+      {/* #174: "+ Agregar KPI" (catalog or new) next to the title; the KPIs as compact rows; the initial values below. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2
+          id="initial-configuration"
+          className="text-2xl font-black"
+        >
+          Configuración inicial
+        </h2>
+        {data.canEdit && <FloatingPanel key={`add:${data.revision}:${data.catalogToken}`} label="Agregar KPI" width="sm:w-[34rem]"><AddKpi gameId={gameId} data={data} /></FloatingPanel>}
+      </div>
 
       <p className="mt-2 text-sm text-[#9FB0C2]">
         Preparación · Revisión{" "}
@@ -80,6 +82,13 @@ export function InitialConfiguration({
       </p>
 
       <SourceKpiConfiguration gameId={gameId} data={data} />
+      {data.canEdit && (
+        <KpiManagement
+          key={`management:${data.revision}:${data.catalogToken}`}
+          gameId={gameId}
+          data={data}
+        />
+      )}
       {missing.length > 0 && (
         <p className="mt-3 text-sm text-amber-300">
           Preparación incompleta:{" "}
@@ -92,7 +101,7 @@ export function InitialConfiguration({
       0 ? (
         <p className="mt-5 text-sm text-[#9FB0C2]">
           {data.canEdit
-            ? "Esta partida aún no tiene KPIs seleccionados. Agregá indicadores desde el catálogo o creá una nueva definición."
+            ? "Esta partida aún no tiene KPIs seleccionados. Agregalos con «Agregar KPI»."
             : "Esta partida aún no tiene KPIs seleccionados. Un Master o Co-Master debe configurarlos."}
         </p>
       ) : data.canEdit ? (
@@ -178,26 +187,6 @@ export function InitialConfiguration({
         </p>
       )}
 
-      {data.canEdit && (
-        <KpiManagement
-          key={`management:${data.revision}:${data.catalogToken}`}
-          gameId={gameId}
-          data={data}
-        />
-      )}
-
-      {data.canEdit && (
-        <KpiDefinitionForm
-          key={`create:${data.revision}:${data.catalogToken}`}
-          gameId={gameId}
-          revision={
-            data.revision
-          }
-          catalogToken={
-            data.catalogToken
-          }
-        />
-      )}
     </section>
   );
 }

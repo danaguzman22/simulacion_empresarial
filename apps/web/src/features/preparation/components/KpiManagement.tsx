@@ -14,6 +14,9 @@ import {
 import type {
   PreparationData,
 } from "./PreparationForm";
+import { CompactRow, type RowPanel } from "@/components/shared/CompactRow";
+import { SaveSwitch } from "@/components/shared/SaveSwitch";
+import { KpiDefinitionForm } from "./KpiDefinitionForm";
 
 const field =
   "w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-[#E6EDF3]";
@@ -171,15 +174,19 @@ function Operation({
   );
 }
 
+// #174: bare shows only the form (inside a compact row), without its own "Editar definición" fold.
 function Editor({
   kpi,
   gameId,
   data,
+  bare = false,
 }: {
   kpi: CatalogKpi;
   gameId: string;
   data: PreparationData;
+  bare?: boolean;
 }) {
+  const Shell = bare ? "div" : "details";
   const [
     valueType,
     setValueType,
@@ -295,10 +302,10 @@ function Editor({
   }
 
   return (
-    <details className="mt-3">
-      <summary className="cursor-pointer text-[#7DD3FC]">
+    <Shell className={bare ? "" : "mt-3"}>
+      {!bare && <summary className="cursor-pointer text-[#7DD3FC]">
         Editar definición
-      </summary>
+      </summary>}
 
       <Operation
         gameId={gameId}
@@ -565,7 +572,7 @@ function Editor({
           los valores existentes.
         </label>
       </Operation>
-    </details>
+    </Shell>
   );
 }
 
@@ -582,6 +589,8 @@ function description(
   return `${kpi.name} · ${kpi.unit}`;
 }
 
+// #174: the KPIs of this game as compact rows: name and unit, the "Obligatorio" switch (saved with one tap) and "⋯"
+// with "Editar definición" and "Quitar de esta partida". The inherited ones are configured above (SourceKpiConfiguration).
 export function KpiManagement({
   gameId,
   data,
@@ -589,319 +598,78 @@ export function KpiManagement({
   gameId: string;
   data: PreparationData;
 }) {
-  const available =
-    data.catalog.filter(
-      (kpi) =>
-        kpi.active &&
-        !data.predecessor.some(previous => previous.id === kpi.id) &&
-        !data.definitions.some(
-          (definition) =>
-            definition.id ===
-            kpi.id
-        )
-    );
+  const own = data.definitions.filter(definition => !data.predecessor.some(k => k.id === definition.id));
+  if (!own.length) return null;
+  return <ul className="mt-4 space-y-2" aria-label="KPIs de esta partida">
+    {own.map(definition => {
+      const kpi = data.catalog.find(candidate => candidate.id === definition.id)!;
+      const panels: RowPanel[] = [
+        kpi.canManage
+          ? { key: "edit", label: "Editar definición", content: <Editor kpi={kpi} gameId={gameId} data={data} bare /> }
+          : { key: "edit", label: "Ver definición", content: <p className="mt-2 text-sm text-[#9FB0C2]">Definición protegida por uso histórico o por una partida no editable.</p> },
+        { key: "remove", label: "Quitar de esta partida", danger: true, content: <Operation gameId={gameId} data={data} kpiId={definition.id} operation="remove_kpi" label="Confirmar: quitar de esta partida">
+          <p className="text-sm text-[#C2CDD8]">Se quitarán la asociación y su valor de preparación, si existe. El catálogo y las otras partidas se conservan.</p>
+          <label className="flex gap-2 text-sm"><input type="checkbox" name="confirmed" required /> Confirmo quitar este KPI y su valor de esta partida.</label>
+        </Operation> },
+      ];
+      return <CompactRow key={definition.id} title={definition.name} meta={kpiMeta(definition)} menuLabel={`Acciones de ${definition.name}`} panels={panels}
+        aside={<KpiRequiredSwitch gameId={gameId} data={data} kpiId={definition.id} required={definition.required} />} />;
+    })}
+  </ul>;
+}
 
-  const [
-    chosen,
-    setChosen,
-  ] = useState(
-    available[0]?.id ?? ""
-  );
+function kpiMeta(definition: PreparationData["definitions"][number]) {
+  return definition.valueType === "ordinal"
+    ? `Por niveles · ${definition.ordinalOptions.map(option => option.label).join(" · ")}`
+    : `${definition.unit} · ${definition.precision} decimales`;
+}
 
-  const selected =
-    available.find(
-      (kpi) =>
-        kpi.id === chosen
-    );
+// #174: "Obligatorio" saved with one tap: the same "set_required" the old "Guardar obligatoriedad" form sent.
+function KpiRequiredSwitch({ gameId, data, kpiId, required }: { gameId: string; data: PreparationData; kpiId: string; required: boolean }) {
+  return <SaveSwitch label="Obligatorio" checked={required} action={next => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ gameId, kpiId, operation: "set_required", operationId: crypto.randomUUID(), revision: String(data.revision), catalogToken: data.catalogToken })) form.set(key, value);
+    if (next) form.set("required", "on");
+    return manageKpiAction({}, form);
+  }} />;
+}
 
-  return (
-    <div className="mt-6 space-y-4">
-      <h3 className="text-lg font-bold">
-        KPIs de esta partida
-      </h3>
-
-      {data.definitions.filter(definition => !data.predecessor.some(k => k.id === definition.id)).map(
-        (definition) => {
-          const kpi =
-            data.catalog.find(
-              (candidate) =>
-                candidate.id ===
-                definition.id
-            )!;
-
-          return (
-            <div
-              key={
-                definition.id
-              }
-              className="rounded-xl border border-[#2F3D4C] p-4"
-            >
-              <p className="font-bold">
-                {
-                  definition.name
-                }{" "}
-
-                <span className="text-sm text-[#9FB0C2]">
-                  {
-                    definition.key
-                  }
-                </span>
-              </p>
-
-              <p className="mt-1 text-xs text-[#9FB0C2]">
-                {definition.valueType ===
-                "ordinal"
-                  ? `Por niveles · ${definition.ordinalOptions
-                      .map(
-                        (
-                          option
-                        ) =>
-                          option.label
-                      )
-                      .join(" · ")}`
-                  : `${definition.unit} · ${definition.precision} decimales`}
-              </p>
-
-              <>
-              <Operation
-                gameId={gameId}
-                data={data}
-                kpiId={
-                  definition.id
-                }
-                operation="set_required"
-                label="Guardar obligatoriedad"
-              >
-                <label>
-                  <input
-                    type="checkbox"
-                    name="required"
-                    defaultChecked={
-                      definition.required
-                    }
-                  />{" "}
-                  Obligatorio en
-                  esta partida
-                </label>
-              </Operation>
-
-              {kpi.canManage ? (
-                <Editor
-                  kpi={kpi}
-                  gameId={
-                    gameId
-                  }
-                  data={data}
-                />
-              ) : (
-                <p className="mt-3 text-sm text-[#9FB0C2]">
-                  Definición
-                  protegida por
-                  uso histórico o
-                  por una partida
-                  no editable.
-                </p>
-              )}
-
-              <details className="mt-3">
-                <summary className="cursor-pointer text-red-300">
-                  Quitar de esta
-                  partida
-                </summary>
-
-                <Operation
-                  gameId={
-                    gameId
-                  }
-                  data={data}
-                  kpiId={
-                    definition.id
-                  }
-                  operation="remove_kpi"
-                  label="Confirmar: quitar de esta partida"
-                >
-                  <p className="text-sm">
-                    Se quitarán la
-                    asociación y su
-                    valor de
-                    preparación, si
-                    existe. El
-                    catálogo y las
-                    otras partidas
-                    se conservan.
-                  </p>
-
-                  <label className="block">
-                    <input
-                      type="checkbox"
-                      name="confirmed"
-                      required
-                    />{" "}
-                    Confirmo quitar
-                    este KPI y su
-                    valor de esta
-                    partida.
-                  </label>
-                </Operation>
-              </details>
-              </>
-            </div>
-          );
-        }
-      )}
-
-      <details className="rounded-xl border border-[#2F3D4C] p-4">
-        <summary className="cursor-pointer font-bold">
-          Agregar del catálogo
-        </summary>
-
-        {available.length ? (
-          <>
-            <select
-              className={`${field} mt-3`}
-              value={chosen}
-              onChange={(
-                event
-              ) =>
-                setChosen(
-                  event.target
-                    .value
-                )
-              }
-            >
-              {available.map(
-                (kpi) => (
-                  <option
-                    key={
-                      kpi.id
-                    }
-                    value={
-                      kpi.id
-                    }
-                  >
-                    {description(
-                      kpi
-                    )}
-                  </option>
-                )
-              )}
-            </select>
-
-            {selected && (
-              <Operation
-                key={
-                  selected.id
-                }
-                gameId={
-                  gameId
-                }
-                data={data}
-                kpiId={
-                  selected.id
-                }
-                operation="add_kpi"
-                label="Agregar a esta partida"
-              >
-                <label>
-                  <input
-                    type="checkbox"
-                    name="required"
-                    defaultChecked={
-                      selected.required
-                    }
-                  />{" "}
-                  Obligatorio en
-                  esta partida
-                </label>
-              </Operation>
-            )}
-          </>
-        ) : (
-          <p className="mt-3 text-sm">
-            No hay otros KPIs
-            activos disponibles.
-          </p>
-        )}
-      </details>
-
-      <details className="rounded-xl border border-[#2F3D4C] p-4">
-        <summary className="cursor-pointer">
-          Administrar catálogo
-          no seleccionado
-        </summary>
-
-        {data.catalog
-          .filter(
-            (kpi) =>
-              !data.definitions.some(
-                (
-                  definition
-                ) =>
-                  definition.id ===
-                  kpi.id
-              )
-          )
-          .map((kpi) => (
-            <div
-              className="mt-4 border-t border-[#2F3D4C] pt-3"
-              key={kpi.id}
-            >
-              <p>
-                {description(
-                  kpi
-                )}
-              </p>
-
-              {kpi.canManage && (
-                <Editor
-                  kpi={kpi}
-                  gameId={
-                    gameId
-                  }
-                  data={data}
-                />
-              )}
-
-              {kpi.canManage &&
-                kpi.associationCount ===
-                  0 && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-red-300">
-                      Eliminar del
-                      catálogo
-                    </summary>
-
-                    <Operation
-                      gameId={
-                        gameId
-                      }
-                      data={
-                        data
-                      }
-                      kpiId={
-                        kpi.id
-                      }
-                      operation="delete_kpi"
-                      label="Eliminar del catálogo"
-                    >
-                      <label>
-                        <input
-                          type="checkbox"
-                          name="confirmed"
-                          required
-                        />{" "}
-                        Confirmo
-                        eliminar esta
-                        definición sin
-                        asociaciones ni
-                        uso histórico.
-                      </label>
-                    </Operation>
-                  </details>
-                )}
-            </div>
-          ))}
-      </details>
-    </div>
-  );
+// #174: "+ Agregar KPI" in one place: from the campaign catalog when it has KPIs this game does not use (with the
+// catalog administration folded below), otherwise straight to creating one. No empty sections.
+export function AddKpi({ gameId, data }: { gameId: string; data: PreparationData }) {
+  const available = data.catalog.filter(kpi => kpi.active && !data.predecessor.some(previous => previous.id === kpi.id) && !data.definitions.some(definition => definition.id === kpi.id));
+  const unused = data.catalog.filter(kpi => kpi.canManage && !data.definitions.some(definition => definition.id === kpi.id));
+  const [mode, setMode] = useState<"catalog" | "new">(available.length ? "catalog" : "new");
+  const [chosen, setChosen] = useState(available[0]?.id ?? "");
+  const selected = available.find(kpi => kpi.id === chosen);
+  const tab = (key: "catalog" | "new", label: string) => <button type="button" role="tab" aria-selected={mode === key} onClick={() => setMode(key)}
+    className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold ${mode === key ? "bg-[#38BDF8]/15 text-[#7DD3FC]" : "text-[#C2CDD8] hover:bg-[#263344]"}`}>{label}</button>;
+  return <div>
+    {available.length > 0 && <div role="tablist" aria-label="Cómo agregar" className="mb-4 flex gap-1 rounded-xl border border-[#2F3D4C] bg-[#121A24] p-1">
+      {tab("catalog", `Del catálogo (${available.length})`)}{tab("new", "Crear uno nuevo")}
+    </div>}
+    {mode === "catalog" && available.length > 0 ? <>
+      <label className="block text-sm font-semibold text-[#C2CDD8]">KPI del catálogo de la campaña
+        <select className={`${field} mt-1.5 font-normal`} value={chosen} onChange={event => setChosen(event.target.value)}>
+          {available.map(kpi => <option key={kpi.id} value={kpi.id}>{description(kpi)}</option>)}
+        </select>
+      </label>
+      {selected && <Operation key={selected.id} gameId={gameId} data={data} kpiId={selected.id} operation="add_kpi" label="Agregar a esta partida">
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="required" defaultChecked={selected.required} /> Obligatorio en esta partida</label>
+      </Operation>}
+      {unused.length > 0 && <details className="mt-5 border-t border-[#2F3D4C] pt-3">
+        <summary className="cursor-pointer text-sm font-semibold text-[#7DD3FC]">Administrar el catálogo ({unused.length})</summary>
+        {unused.map(kpi => <div className="mt-3 rounded-xl border border-[#2F3D4C] p-3" key={kpi.id}>
+          <p className="text-sm font-semibold">{description(kpi)}</p>
+          <Editor kpi={kpi} gameId={gameId} data={data} />
+          {kpi.associationCount === 0 && <details className="mt-2">
+            <summary className="cursor-pointer text-sm text-[#F4A3A3]">Eliminar del catálogo</summary>
+            <Operation gameId={gameId} data={data} kpiId={kpi.id} operation="delete_kpi" label="Eliminar del catálogo">
+              <label className="flex gap-2 text-sm"><input type="checkbox" name="confirmed" required /> Confirmo eliminar esta definición sin asociaciones ni uso histórico.</label>
+            </Operation>
+          </details>}
+        </div>)}
+      </details>}
+    </> : <KpiDefinitionForm gameId={gameId} revision={data.revision} catalogToken={data.catalogToken} bare />}
+  </div>;
 }

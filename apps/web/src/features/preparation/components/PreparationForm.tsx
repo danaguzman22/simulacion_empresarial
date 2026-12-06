@@ -248,6 +248,8 @@ export function PreparationForm({
           </div>
         )}
 
+        {/* #174: the initial values, one line per KPI, under their own title. */}
+        {!copy && <h3 className="text-lg font-bold">Valores iniciales</h3>}
         {!copy &&
           data.definitions.map(
             (definition) => {
@@ -267,9 +269,9 @@ export function PreparationForm({
                   key={
                     definition.id
                   }
-                  className="rounded-xl border border-[#2F3D4C] p-4"
+                  className="grid gap-x-4 gap-y-1 rounded-xl border border-[#2F3D4C] px-4 py-3 sm:grid-flow-dense sm:grid-cols-[minmax(0,1fr)_16rem] sm:items-center"
                 >
-                  <div>
+                  <div className="sm:col-start-1">
                     <span className="font-bold">
                       {
                         definition.name
@@ -284,10 +286,10 @@ export function PreparationForm({
                     </span>
                   </div>
 
-                  {definition.origin === "new" && <p className="mt-2 text-sm text-[#7DD3FC]">Nuevo</p>}
+                  {definition.origin === "new" && <p className="text-xs font-semibold text-[#7DD3FC] sm:col-start-1">Nuevo</p>}
                   {definition.inherited && (
                     <>
-                      <p className="mt-2 text-sm text-[#7DD3FC]">
+                      <p className="text-xs font-semibold text-[#7DD3FC] sm:col-start-1">
                         Heredado de {data.source?.name ?? "la partida anterior"}. Valor protegido.
                       </p>
                       <input type="hidden" name={`value:${definition.id}`} value={value} />
@@ -310,7 +312,7 @@ export function PreparationForm({
                             .value
                         )
                       }
-                      className={`${inputClass} mt-2`}
+                      className={`${inputClass} mt-2 sm:col-start-2 sm:row-span-4 sm:row-start-1 sm:mt-0`}
                     >
                       <option value="">
                         Sin configurar
@@ -353,14 +355,14 @@ export function PreparationForm({
                         )
                       }
                       placeholder="Sin configurar"
-                      className={`${inputClass} mt-2`}
+                      className={`${inputClass} mt-2 sm:col-start-2 sm:row-span-4 sm:row-start-1 sm:mt-0`}
                       maxLength={64}
                     />
                   )}
 
                   {definition.required && (
                     <span
-                      className={`mt-2 block text-xs ${
+                      className={`block text-xs sm:col-start-1 ${
                         configured
                           ? "text-[#9FB0C2]"
                           : "text-amber-300"
@@ -374,13 +376,13 @@ export function PreparationForm({
 
                   {definition.valueType ===
                   "numeric" ? (
-                    <span className="mt-1 block text-xs text-[#9FB0C2]">
+                    <span className="block text-xs text-[#9FB0C2] sm:col-start-1">
                       {definition.allowsNegative
                         ? "Admite valores negativos."
                         : "No admite valores negativos."}
                     </span>
                   ) : (
-                    <span className="mt-1 block text-xs text-[#9FB0C2]">
+                    <span className="block text-xs text-[#9FB0C2] sm:col-start-1">
                       Seleccioná uno
                       de los niveles
                       definidos para

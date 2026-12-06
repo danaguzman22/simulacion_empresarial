@@ -33,3 +33,11 @@ export function validateGoal(input: GoalDefinition) {
   if (input.ordinalTargetKey !== null && input.operator !== "=") throw new GoalError("Los niveles se comparan por igualdad.");
   return { ...input, title: input.title.trim(), numericTarget: input.numericTarget === null ? null : decimal(input.numericTarget) };
 }
+
+// #174: the condition of a goal in one short line, for its compact row ("Lead Time ≤ 15 días", "Evaluación manual").
+const operatorSigns: Record<string, string> = { ">=": "≥", "<=": "≤", "!=": "≠", "=": "=", ">": ">", "<": "<" };
+export function goalCondition(goal: { goalType: string; kpiName?: string | null; targetLabel?: string | null }) {
+  if (goal.goalType !== "kpi") return "Evaluación manual";
+  const target = (goal.targetLabel ?? "").replace(/^(>=|<=|!=|=|>|<)/, op => operatorSigns[op] ?? op);
+  return `${goal.kpiName ?? "KPI"} ${target}`.trim();
+}
