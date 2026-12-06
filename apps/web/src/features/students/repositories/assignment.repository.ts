@@ -5,11 +5,14 @@ import { db } from "@/db";
 import { gameCardAssignments as assignments, gameRoleCards as cards, profiles } from "@/db/schema";
 import { access, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { AssignmentError, canManageAssignments, validateAssignment, type AssignmentCommand } from "../domain/assignment";
+import { resolveArchetype } from "@/features/cards/domain/archetype";
 
 export async function readParticipants(gameId: string, actorId: string) {
   return db.transaction(async tx => {
     const { game, role } = await access(tx, gameId, actorId, false);
-    const departments = await tx.select({ id: cards.id, name: cards.name, department: cards.department }).from(cards).where(eq(cards.gameId, gameId)).orderBy(asc(cards.department), asc(cards.id));
+    // #174: the archetype (deduced like everywhere else) for the dot of its color in Equipos.
+    const departments = (await tx.select({ id: cards.id, name: cards.name, department: cards.department, archetype: cards.archetype, visualIdentity: cards.visualIdentity }).from(cards).where(eq(cards.gameId, gameId)).orderBy(asc(cards.department), asc(cards.id)))
+      .map(({ visualIdentity, ...card }) => ({ ...card, archetype: resolveArchetype(card.archetype, visualIdentity) }));
     const members = await tx.select({ id: assignments.id, cardId: assignments.cardId, name: profiles.displayName, revision: assignments.revision }).from(assignments).innerJoin(profiles, eq(profiles.id, assignments.profileId)).where(eq(assignments.gameId, gameId)).orderBy(asc(profiles.displayName), asc(assignments.id));
     const company = await requireCampaignInstitution(tx, game.campaignId, actorId);
     const canManage = canManageAssignments(role, game.status);

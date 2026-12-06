@@ -21,3 +21,13 @@ export function effectAmount(direction:string,value:string){
  return direction==="decrease"?`-${magnitude}`:magnitude;
 }
 export function effectFields(amount:string){return {direction:amount.startsWith("-")?"decrease":"increase",magnitude:amount.replace(/^[+-]/,"")};}
+
+// #174: a rule in one line for its compact row: "−750 USD en Fondos al finalizar cada período" (several effects joined).
+export function ruleSummary(effects: { kpiId: string; amount: string }[], kpis: { id: string; name: string; unit: string | null }[]) {
+  if (!effects.length) return "Sin efectos";
+  const parts = effects.map(e => {
+    const kpi = kpis.find(k => k.id === e.kpiId), negative = e.amount.startsWith("-"), magnitude = e.amount.replace(/^[+-]/, "");
+    return `${negative ? "−" : "+"}${magnitude}${kpi?.unit ? ` ${kpi.unit}` : ""} en ${kpi?.name ?? "KPI"}`;
+  });
+  return `${parts.join(", ")} al finalizar cada período`;
+}
