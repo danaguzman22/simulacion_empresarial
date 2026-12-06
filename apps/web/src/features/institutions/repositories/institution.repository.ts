@@ -10,13 +10,14 @@ async function admin(tx: Transaction, institutionId: string, actor: string) {
   const [institution] = await tx.select().from(institutions).where(eq(institutions.id, institutionId)).for("update");
   if (!institution || (await requireInstitutionMember(tx, institutionId, actor, true)).role !== "admin") throw new InstitutionError("Se requiere autoridad administrativa de esta institución.");
 }
-export async function myInstitutions(actor: string, search: string) {
+// #165: browse lists the institutions without a search ("Unirme"): the same data the search gives, first 30 by name.
+export async function myInstitutions(actor: string, search: string, browse = false) {
   return db.transaction(async tx => ({
     memberships: await tx.select({ id: institutions.id, name: institutions.name, role: members.role, status: members.status }).from(members).innerJoin(institutions, eq(institutions.id, members.institutionId)).where(eq(members.profileId, actor)).orderBy(asc(institutions.name)),
     // Only the latest request per institution: a rejected request followed by a new one is not shown twice.
     requests: (await tx.selectDistinctOn([requests.institutionId], { id: requests.id, institutionId: requests.institutionId, name: institutions.name, status: requests.status, requestedAt: requests.requestedAt }).from(requests).innerJoin(institutions, eq(institutions.id, requests.institutionId)).where(eq(requests.profileId, actor)).orderBy(requests.institutionId, desc(requests.requestedAt), desc(requests.id)).limit(100))
       .sort((a, b) => b.requestedAt.getTime() - a.requestedAt.getTime()),
-    results: search.trim().length >= 2 ? await tx.select({ id: institutions.id, name: institutions.name, type: institutions.type, locality: institutions.locality }).from(institutions).where(or(ilike(institutions.name, `%${search.trim().slice(0,160).replace(/[\\%_]/g, "\\$&")}%`), ilike(institutions.legalName, `%${search.trim().slice(0,160).replace(/[\\%_]/g, "\\$&")}%`))).orderBy(asc(institutions.name), asc(institutions.id)).limit(30) : [],
+    results: search.trim().length >= 2 || browse ? await tx.select({ id: institutions.id, name: institutions.name, type: institutions.type, locality: institutions.locality }).from(institutions).where(or(ilike(institutions.name, `%${search.trim().slice(0,160).replace(/[\\%_]/g, "\\$&")}%`), ilike(institutions.legalName, `%${search.trim().slice(0,160).replace(/[\\%_]/g, "\\$&")}%`))).orderBy(asc(institutions.name), asc(institutions.id)).limit(30) : [],
   }), { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 export async function hasActiveMembership(actor: string) {

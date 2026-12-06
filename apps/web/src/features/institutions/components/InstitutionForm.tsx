@@ -1,18 +1,21 @@
 "use client";
 import { useActionState } from "react";
 import { institutionAction } from "../application/institution-actions";
+import { dark } from "@/components/shared/dark-theme";
 export function InstitutionForm({ institutionId, kind, entityId = "", revision = 0, role }: { institutionId: string; kind: "request" | "resolve" | "member" | "link"; entityId?: string; revision?: number; role?: string }) {
   const [state, action, pending] = useActionState(institutionAction, { message: "" });
   const button = "rounded border border-sky-500 px-3 py-2 text-sm disabled:opacity-50";
+  // #165: asking to join is shown in the participant's "Unirme" (dark neutral theme); the admin forms keep their look.
+  const request = kind === "request";
   return <form action={action} className="mt-3 flex flex-wrap gap-3" onSubmit={e => {
     const operation = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
     if ((operation === "link" || operation === "revoke" || operation === "teacher") && !window.confirm(operation === "link" ? "La vinculación es permanente: deja de aplicarse el acceso legado. ¿Confirmar?" : "¿Confirmar el cambio de permisos?")) e.preventDefault();
   }}>
     <input type="hidden" name="institutionId" value={institutionId} /><input type="hidden" name="revision" value={revision} />
-    {kind === "request" && <><label className="w-full text-sm">Mensaje opcional<textarea name="message" maxLength={1000} className="mt-1 block w-full rounded bg-slate-900 p-2" /></label><button className={button} disabled={pending} name="operation" value="request">Solicitar acceso</button></>}
+    {request && <><details className="w-full text-sm"><summary className={`w-fit cursor-pointer rounded font-semibold text-[#7DD3FC] hover:underline ${dark.focus}`}>Agregar un mensaje (opcional)</summary><label className="mt-2 block font-semibold text-[#C2CDD8]">Mensaje<textarea name="message" maxLength={1000} rows={2} placeholder="Por ejemplo: tu nombre y la materia o el curso" className="mt-1.5 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-4 py-3 font-normal text-[#E6EDF3] outline-none placeholder:text-[#5B6B7D] focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/25" /></label></details><button className={`min-h-11 rounded-xl px-5 text-sm font-black disabled:opacity-50 ${dark.primary} ${dark.focus}`} disabled={pending} name="operation" value="request">{pending ? "Enviando…" : "Solicitar acceso"}</button></>}
     {kind === "resolve" && <><input type="hidden" name="requestId" value={entityId} /><button className={button} disabled={pending} name="operation" value="approved">Aprobar como miembro</button><button className={button} disabled={pending} name="operation" value="rejected">Rechazar</button></>}
     {kind === "member" && <><input type="hidden" name="memberId" value={entityId} /><button className={button} disabled={pending} name="operation" value={role === "teacher" ? "member" : "teacher"}>{role === "teacher" ? "Quitar habilitación para crear empresas" : "Habilitar creación de empresas"}</button><button className={button} disabled={pending} name="operation" value="revoke">Revocar membresía</button></>}
     {kind === "link" && <><input type="hidden" name="companyId" value={entityId} /><button className={button} disabled={pending} name="operation" value="link">Vincular a esta institución</button></>}
-    <p role="status" className="w-full text-sm text-slate-300">{state.message}</p>
+    <p role="status" className={`w-full text-sm ${request ? "text-[#C2CDD8]" : "text-slate-300"}`}>{state.message}</p>
   </form>;
 }

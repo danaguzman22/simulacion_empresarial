@@ -9,13 +9,25 @@ import {
 
 type Step = 1 | 2 | 3 | 4;
 const stepTitles: Record<Step, string> = { 1: "Datos de la institución", 2: "Ubicación", 3: "Contactos y responsables", 4: "Revisar y enviar" };
-const field = "mt-1 block w-full rounded bg-slate-900 p-2 text-sm text-white";
+// #165: tone "dark" is the participant's "Mis instituciones" (dark neutral theme); NEXUS administration keeps its look.
+const looks = {
+  old: { field: "mt-1 block w-full rounded bg-slate-900 p-2 text-sm text-white", current: "bg-sky-300 text-slate-950", done: "bg-emerald-500/20 text-emerald-200", todo: "bg-white/10 text-slate-400",
+    back: "rounded border border-white/20 px-3 py-2", next: "rounded border border-sky-500 px-3 py-2", card: "rounded-xl border border-white/10 p-4", link: "text-sky-300 hover:underline", muted: "text-slate-400",
+    ok: "rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-5 text-sm text-emerald-100" },
+  dark: { field: "mt-1.5 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2.5 text-sm text-[#E6EDF3] outline-none focus:border-[#38BDF8] focus:ring-2 focus:ring-[#38BDF8]/25",
+    current: "bg-[#38BDF8] text-[#0B1620]", done: "bg-[#153328] text-[#6EE7A8]", todo: "bg-[#2A3441] text-[#9FB0C2]",
+    back: "rounded-xl border-2 border-[#2F3D4C] px-4 py-2 font-bold text-[#E6EDF3] hover:bg-[#263344]", next: "rounded-xl bg-[#38BDF8] px-4 py-2 font-black text-[#0B1620] hover:bg-[#7DD3FC]",
+    card: "rounded-2xl border border-[#2F3D4C] bg-[#202B38] p-4", link: "font-semibold text-[#7DD3FC] hover:underline", muted: "text-[#9FB0C2]",
+    ok: "rounded-2xl border border-[#1F6B49] bg-[#153328] p-5 text-sm text-[#B7F0D0]" },
+};
+type Look = (typeof looks)["old"];
 const label = (map: Record<string, string>, key: string) => map[key] ?? "";
 
 // #6 (D-41): registering an institution in 4 steps. Everything typed lives in this component's state, so moving
 // between steps never loses it. Each step is validated before moving on; the server and the database validate again.
 // mode "nexus": a NEXUS admin creates it for a registered person (their e-mail), approved at once (D-43).
-export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; account?: { name: string; email: string | null } }) {
+export function RegistrationWizard({ mode, account, tone }: { mode: "self" | "nexus"; account?: { name: string; email: string | null }; tone?: "dark" }) {
+  const look: Look = tone === "dark" ? looks.dark : looks.old, field = look.field;
   const [draft, setDraft] = useState<RegistrationDraft>(emptyDraft);
   const [adminEmail, setAdminEmail] = useState("");
   const [step, setStep] = useState<Step>(1);
@@ -31,10 +43,10 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
   const next = () => { if (check(step)) setStep(s => Math.min(4, s + 1) as Step); };
   const back = () => { setErrors({}); setStep(s => Math.max(1, s - 1) as Step); };
 
-  if (state.done) return <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-5 text-sm text-emerald-100">
+  if (state.done) return <div className={look.ok}>
     <p>{state.message}</p>
-    {mode === "nexus" && state.institutionId ? <Link href={`/nexus/instituciones/${state.institutionId}`} className="mt-2 inline-block text-sky-300 hover:underline">Ver la institución</Link>
-      : <Link href="/instituciones/solicitudes" className="mt-2 inline-block text-sky-300 hover:underline">Ver Mis solicitudes</Link>}
+    {mode === "nexus" && state.institutionId ? <Link href={`/nexus/instituciones/${state.institutionId}`} className={`mt-2 inline-block ${look.link}`}>Ver la institución</Link>
+      : <Link href="/instituciones/solicitudes" className={`mt-2 inline-block ${look.link}`}>Ver Mis solicitudes</Link>}
   </div>;
 
   const text = (key: keyof RegistrationDraft, title: string, max: number, options: { required?: boolean; type?: string; placeholder?: string } = {}) =>
@@ -51,7 +63,7 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
   return <div>
     <ol className="flex flex-wrap gap-2 text-xs" aria-label="Pasos del registro">
       {([1, 2, 3, 4] as Step[]).map(n => <li key={n} aria-current={n === step ? "step" : undefined}
-        className={`rounded-full px-3 py-1 font-semibold ${n === step ? "bg-sky-300 text-slate-950" : n < step ? "bg-emerald-500/20 text-emerald-200" : "bg-white/10 text-slate-400"}`}>
+        className={`rounded-full px-3 py-1 font-semibold ${n === step ? look.current : n < step ? look.done : look.todo}`}>
         {n}. {stepTitles[n]}</li>)}
     </ol>
     <h2 className="mt-5 text-lg font-bold">Paso {step} de 4 · {stepTitles[step]}</h2>
@@ -84,23 +96,23 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
     </div>}
 
     {step === 3 && <div className="mt-4 space-y-6">
-      <section><h3 className="font-semibold">Contacto institucional</h3><p className="text-xs text-slate-400">Correo y teléfono generales de la institución.</p>
+      <section><h3 className="font-semibold">Contacto institucional</h3><p className={`text-xs ${look.muted}`}>Correo y teléfono generales de la institución.</p>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           {text("institutionalEmail", "Correo", limits.email[1], { required: true, type: "email" })}
           {text("institutionalPhone", "Teléfono", limits.phone[1], { required: true, type: "tel" })}
         </div></section>
       <section><h3 className="font-semibold">Responsable principal</h3>
         {mode === "nexus"
-          ? <><p className="text-xs text-slate-400">La persona que va a ser su admin principal. Tiene que tener una cuenta registrada en NEXUS.</p>
+          ? <><p className={`text-xs ${look.muted}`}>La persona que va a ser su admin principal. Tiene que tener una cuenta registrada en NEXUS.</p>
             <Labeled title="Correo de la cuenta del admin principal" error={errors.adminEmail}>
               <input type="email" value={adminEmail} maxLength={254} onChange={e => setAdminEmail(e.target.value)} className={field} /></Labeled></>
-          : <p className="text-xs text-slate-400">Sos vos: quedás como admin principal cuando se apruebe. Nombre y correo salen de tu cuenta: <strong className="text-slate-200">{account?.name} · {account?.email}</strong></p>}
+          : <p className={`text-xs ${look.muted}`}>Sos vos: quedás como admin principal cuando se apruebe. Nombre y correo salen de tu cuenta: <strong className="text-slate-200">{account?.name} · {account?.email}</strong></p>}
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           {text("responsiblePosition", "Cargo (ej. Director/a, Jefe/a de RRHH, Docente)", limits.position[1], { required: true })}
           {text("responsibleArea", "Área o dependencia (ej. Secretaría Académica, RRHH)", limits.area[1], { required: true })}
           {text("responsiblePhone", "Teléfono", limits.phone[1], { type: "tel" })}
         </div></section>
-      <section><h3 className="font-semibold">Contacto alternativo (opcional)</h3><p className="text-xs text-slate-400">Por si el responsable no responde. Es solo un dato de contacto: no crea una cuenta ni da permisos.</p>
+      <section><h3 className="font-semibold">Contacto alternativo (opcional)</h3><p className={`text-xs ${look.muted}`}>Por si el responsable no responde. Es solo un dato de contacto: no crea una cuenta ni da permisos.</p>
         <div className="mt-2 grid gap-4 sm:grid-cols-2">
           {text("alternateName", "Nombre", limits.contactName[1])}
           {text("alternatePosition", "Cargo", limits.position[1])}
@@ -113,14 +125,14 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
     </div>}
 
     {step === 4 && <div className="mt-4 space-y-4 text-sm">
-      <Summary title={stepTitles[1]} onEdit={() => setStep(1)} rows={[
+      <Summary look={look} title={stepTitles[1]} onEdit={() => setStep(1)} rows={[
         ["Nombre legal", draft.legalName], ["Nombre visible", draft.displayName || draft.legalName], ["Tipo", label(institutionKindLabels, draft.kind)],
         ...(draft.kind === "educational" ? [["Nivel", label(educationLevels, draft.educationLevel)]] : []),
         ...(draft.kind === "company" ? [["Rubro", label(companySectors, draft.sector)], ["Tamaño", label(companySizes, draft.companySize)]] : []),
         ["Organización", organizationKinds[draft.organizationKind as keyof typeof organizationKinds]?.label ?? ""], [draft.country === "AR" ? "CUIT" : "Identificación fiscal", draft.taxId], ["Sitio web", draft.website],
       ]} />
-      <Summary title={stepTitles[2]} onEdit={() => setStep(2)} rows={[["País", label(countries, draft.country)], ["Provincia", draft.province], ["Localidad", draft.locality], ["Código postal", draft.postalCode], ["Dirección", draft.address]]} />
-      <Summary title={stepTitles[3]} onEdit={() => setStep(3)} rows={[
+      <Summary look={look} title={stepTitles[2]} onEdit={() => setStep(2)} rows={[["País", label(countries, draft.country)], ["Provincia", draft.province], ["Localidad", draft.locality], ["Código postal", draft.postalCode], ["Dirección", draft.address]]} />
+      <Summary look={look} title={stepTitles[3]} onEdit={() => setStep(3)} rows={[
         ["Contacto institucional", [draft.institutionalEmail, draft.institutionalPhone].join(" · ")],
         ["Responsable principal", [mode === "nexus" ? adminEmail : `${account?.name ?? ""} (${account?.email ?? ""})`, draft.responsiblePosition, draft.responsibleArea, draft.responsiblePhone].filter(Boolean).join(" · ")],
         ["Contacto alternativo", [draft.alternateName, draft.alternatePosition, draft.alternateEmail, draft.alternatePhone].filter(Boolean).join(" · ")],
@@ -132,8 +144,8 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
         <Labeled title="Mensaje para el admin de NEXUS (opcional)" error={errors.message}>
           <textarea value={draft.message} maxLength={limits.message[1]} rows={3} onChange={e => set("message", e.target.value)} className={field} /></Labeled>
         <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={back} className="rounded border border-white/20 px-3 py-2">Atrás</button>
-          <button disabled={pending} className="rounded border border-sky-500 px-3 py-2 disabled:opacity-50" onClick={e => { if (!check(4)) e.preventDefault(); }}>
+          <button type="button" onClick={back} className={look.back}>Atrás</button>
+          <button disabled={pending} className={`${look.next} disabled:opacity-50`} onClick={e => { if (!check(4)) e.preventDefault(); }}>
             {mode === "nexus" ? "Crear institución" : "Enviar solicitud"}</button>
         </div>
         <p role="status" className="text-slate-300">{state.message}</p>
@@ -141,8 +153,8 @@ export function RegistrationWizard({ mode, account }: { mode: "self" | "nexus"; 
     </div>}
 
     {step < 4 && <div className="mt-6 flex gap-3">
-      {step > 1 && <button type="button" onClick={back} className="rounded border border-white/20 px-3 py-2 text-sm">Atrás</button>}
-      <button type="button" onClick={next} className="rounded border border-sky-500 px-3 py-2 text-sm">Siguiente</button>
+      {step > 1 && <button type="button" onClick={back} className={`${look.back} text-sm`}>Atrás</button>}
+      <button type="button" onClick={next} className={`${look.next} text-sm`}>Siguiente</button>
     </div>}
   </div>;
 }
@@ -151,10 +163,10 @@ function Labeled({ title, error, children }: { title: string; error?: string; ch
   return <label className="block text-sm">{title}{children}{error && <span className="mt-1 block text-amber-300">{error}</span>}</label>;
 }
 
-function Summary({ title, rows, onEdit }: { title: string; rows: string[][]; onEdit: () => void }) {
-  return <section className="rounded-xl border border-white/10 p-4">
-    <div className="flex items-center justify-between"><h3 className="font-semibold">{title}</h3><button type="button" onClick={onEdit} className="text-sky-300 hover:underline">Editar</button></div>
+function Summary({ title, rows, onEdit, look }: { title: string; rows: string[][]; onEdit: () => void; look: Look }) {
+  return <section className={look.card}>
+    <div className="flex items-center justify-between"><h3 className="font-semibold">{title}</h3><button type="button" onClick={onEdit} className={look.link}>Editar</button></div>
     <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[180px_1fr]">{rows.filter(([, value]) => value).map(([name, value]) => <div key={name} className="contents">
-      <dt className="text-slate-400">{name}</dt><dd className="break-words">{value}</dd></div>)}</dl>
+      <dt className={look.muted}>{name}</dt><dd className="break-words">{value}</dd></div>)}</dl>
   </section>;
 }
