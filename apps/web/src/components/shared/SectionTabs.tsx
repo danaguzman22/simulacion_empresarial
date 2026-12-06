@@ -6,11 +6,12 @@ export type SectionTab = { href: string; label: string; badge?: number };
 
 // D-44: the section menu every area uses (same look as the game tabs). One section per screen.
 // #128: tone "panel" is the dark neutral look of the Master's screens (filled active tab, bordered idle ones).
-export function SectionTabs({ label, tabs, tone }: { label: string; tabs: SectionTab[]; tone?: "panel" }) {
+// #165: wrap puts the tabs in more than one row when they do not fit (all visible, none cut in half).
+export function SectionTabs({ label, tabs, tone, wrap = false }: { label: string; tabs: SectionTab[]; tone?: "panel"; wrap?: boolean }) {
   const pathname = usePathname();
   const panel = tone === "panel";
   return <nav aria-label={label} className="mt-6 overflow-x-auto">
-    <ul className={`flex min-w-max gap-2 ${panel ? "pb-1" : "border-b border-white/10 pb-2"}`}>
+    <ul className={`flex gap-2 ${wrap ? "flex-wrap" : "min-w-max"} ${panel ? "pb-1" : "border-b border-white/10 pb-2"}`}>
       {tabs.map(tab => {
         const active = pathname === tab.href;
         return <li key={tab.href}>
