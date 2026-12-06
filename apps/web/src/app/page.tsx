@@ -24,7 +24,7 @@ const about = [
 const features = [
   { icon: Users, title: "Tu rol, tu estrategia", text: "Cada equipo recibe la ficha de su área, con sus habilidades, sus límites y un objetivo secreto que solo ustedes conocen. Saber cuándo usar cada carta es parte del juego." },
   { icon: Activity, title: "Decisiones contra el reloj", text: "Las rondas tienen tiempo, los recursos no alcanzan para todos y siempre aparece un imprevisto. Hay que negociar, priorizar y decidir antes de que se termine el período." },
-  { icon: Gauge, title: "Resultados a la vista", text: "El dashboard muestra al instante cómo se mueven los fondos, el inventario y el lead time, y el muro avisa cada novedad. Nadie se queda sin saber qué pasó." },
+  { icon: Gauge, title: "Resultados a la vista", text: "El dashboard muestra al instante cómo se mueven los fondos, el inventario y el lead time, y el muro avisa cada novedad para que todos estén al tanto." },
 ];
 const steps = [
   { title: "Recibí tu área", text: "Quien conduce la simulación te asigna a un equipo y a un área de la empresa. Ahí te espera tu ficha." },
@@ -52,7 +52,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
   // #161: the line between sections: thin, #2F3D4C, as wide as the content and fading at both ends.
   const line = <div aria-hidden className="h-px bg-[linear-gradient(90deg,transparent,#2F3D4C_20%,#2F3D4C_80%,transparent)]" />;
-  const divider = <div className="mx-auto max-w-6xl px-4">{line}</div>;
+  const divider = <div className="mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem]">{line}</div>;
   // The sections stop below the fixed header when reached from the menu.
   const anchor = "scroll-mt-20";
   const logo = <Link href="/" className={`rounded ${dark.focus}`}><Image src="/dashboard/logo-claro.webp" alt="NEXUS" width={1200} height={405} loading="eager" className="h-auto w-[112px] md:w-[136px]" /></Link>;
@@ -79,16 +79,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
   return <div className={`min-h-screen font-sans ${dark.page}`}>
     {/* #161: fixed header with the section menu; it hides while scrolling down and comes back when scrolling up. */}
-    <HomeHeader logo={logo} invitation={signup.kind === "invitation"} />
+    <HomeHeader logo={logo} />
 
     <main>
       <section className={styles.hero}>
         <div className={styles.image} aria-hidden>
           {/* Background: loads without blocking the text (low fetch priority); the logotype has priority. */}
-          <Image src="/portada/oficina-noche.webp" alt="" fill sizes="(max-width: 767px) 100vw, 73vw" loading="eager" fetchPriority="low" />
+          <Image src="/portada/oficina-noche.webp" alt="" fill sizes="100vw" loading="eager" fetchPriority="low" />
           <div className={styles.shade} />
         </div>
-        <div className={`${styles.content} mx-auto max-w-6xl px-4`}>
+        <div className={`${styles.content} mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem]`}>
           <div className={styles.text}>
             <p className="text-xs font-bold uppercase tracking-[0.3em] text-[#7DD3FC]">Simulación empresarial</p>
             <h1 className="mt-3 text-[clamp(2rem,4.5vw,3.25rem)] font-extrabold leading-[1.05]">
@@ -106,13 +106,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
       {divider}
 
-      <section id="que-es" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
-        <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-12">
-          <div>
+      <section id="que-es" className={`mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem] py-10 ${anchor}`}>
+        {/* #180: the left column weighs more and stays in view (sticky) while the paragraphs are read. */}
+        <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:gap-16">
+          <div className="md:sticky md:top-24 md:self-start">
             <h2 className="text-2xl font-extrabold md:text-3xl">¿Qué es NEXUS?</h2>
-            <p className="mt-3 text-lg font-semibold leading-snug text-[#7DD3FC]">Gestión empresarial que se aprende viviéndola.</p>
+            <p className="mt-4 text-[clamp(1.375rem,2.6vw,2rem)] font-extrabold leading-tight text-[#7DD3FC]">Gestión empresarial que se aprende viviéndola.</p>
           </div>
-          <div className={`space-y-5 text-base leading-7 ${dark.soft}`}>{about.map(text => <p key={text.slice(0, 24)}>{text}</p>)}</div>
+          <div className={`max-w-[36rem] space-y-6 text-base leading-7 ${dark.soft}`}>{about.map(text => <p key={text.slice(0, 24)}>{text}</p>)}</div>
         </div>
         <div className="mt-10">{line}</div>
         <p className="mt-8 text-center text-[clamp(1.25rem,2.6vw,1.75rem)] font-extrabold leading-snug text-[#7DD3FC]">Porque las decisiones se entienden mejor cuando se toman.</p>
@@ -120,7 +121,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
       {divider}
 
-      <section id="que-ofrece" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
+      <section id="que-ofrece" className={`mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem] py-10 ${anchor}`}>
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Qué ofrece NEXUS?</h2>
         <p className={`mt-2 text-center text-base ${dark.soft}`}>Todo lo que necesita una simulación para sentirse real.</p>
         <ul className="mt-8 grid gap-4 md:grid-cols-3">
@@ -134,26 +135,27 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ i
 
       {divider}
 
-      <section id="como-funciona" className={`mx-auto max-w-6xl px-4 py-10 ${anchor}`}>
+      <section id="como-funciona" className={`mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem] py-10 ${anchor}`}>
         <h2 className="text-center text-2xl font-extrabold md:text-3xl">¿Cómo funciona?</h2>
         <p className={`mt-2 text-center text-base ${dark.soft}`}>Tres pasos, una empresa entera en juego.</p>
         <ol className="relative mt-10 grid gap-8 md:grid-cols-3">
-          <span aria-hidden className="absolute left-[16.6%] right-[16.6%] top-7 hidden h-px bg-[linear-gradient(90deg,#38BDF8,#2F3D4C)] md:block" />
-          <span aria-hidden className="absolute bottom-10 left-7 top-7 w-px bg-[linear-gradient(180deg,#38BDF8,#2F3D4C)] md:hidden" />
+          {/* #180: 48 px circles, a more visible light blue line and more contrast in the texts. */}
+          <span aria-hidden className="absolute left-[16.6%] right-[16.6%] top-6 hidden h-0.5 bg-[linear-gradient(90deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:block" />
+          <span aria-hidden className="absolute bottom-10 left-6 top-6 w-0.5 bg-[linear-gradient(180deg,#38BDF8,#38BDF8_60%,#2F3D4C)] md:hidden" />
           {steps.map((step, i) => <li key={step.title} className="relative flex gap-4 md:flex-col md:items-center md:text-center">
-            <span className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-[#38BDF8] bg-[#121A24] text-xl font-black text-[#38BDF8]">{i + 1}</span>
-            <div><h3 className="text-lg font-extrabold md:mt-4">{step.title}</h3><p className={`mt-1 text-sm leading-6 ${dark.muted}`}>{step.text}</p></div>
+            <span className="relative z-10 grid h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-[#38BDF8] bg-[#121A24] text-lg font-black text-[#7DD3FC] shadow-[0_0_0_4px_rgba(56,189,248,0.12)]">{i + 1}</span>
+            <div><h3 className="text-lg font-extrabold md:mt-4">{step.title}</h3><p className={`mt-1 text-sm leading-6 ${dark.soft}`}>{step.text}</p></div>
           </li>)}
         </ol>
       </section>
 
       {divider}
 
-      <section className="mx-auto max-w-6xl px-4 pb-16 pt-10">
-        <div className="relative overflow-hidden rounded-3xl border border-[#2F3D4C] bg-[linear-gradient(120deg,#0E3A5C_0%,#202B38_60%)] p-8 md:flex md:items-center md:justify-between md:p-10">
+      <section className="mx-auto max-w-6xl px-4 min-[1600px]:max-w-[84rem] pb-16 pt-10">
+        <div className="relative overflow-hidden rounded-3xl border border-[#2F3D4C] bg-[linear-gradient(120deg,#0E3A5C_0%,#202B38_60%)] p-8 md:flex md:items-center md:justify-between md:gap-12 md:p-12">
           <div aria-hidden className={`pointer-events-none absolute inset-0 ${styles.stripes}`} />
-          <div className="relative"><p className="text-2xl font-extrabold md:text-3xl">¿Tu equipo está listo para el desafío?</p><p className={`mt-2 text-sm ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución, y empezá a jugar.</p></div>
-          <Link href={enter} className={`${button} relative mt-5 min-h-14 px-8 text-lg md:mt-0`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
+          <div className="relative"><p className="text-[clamp(1.75rem,3.4vw,2.5rem)] font-extrabold leading-tight">¿Tu equipo está listo para el desafío?</p><p className={`mt-3 text-base ${dark.soft}`}>Entrá con la cuenta que te dio tu docente o tu institución, y empezá a jugar.</p></div>
+          <Link href={enter} className={`${button} relative mt-8 min-h-14 shrink-0 px-8 text-lg md:mt-0`}>Ingresar <ArrowRight aria-hidden className="h-5 w-5" /></Link>
         </div>
       </section>
     </main>

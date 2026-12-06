@@ -12,17 +12,22 @@
 .text { max-width: 36rem; }
 /* The logotype is a 1036 x 278 raster: never wider than 500 px so it stays sharp on high-density screens. */
 .logo { width: min(300px, 78%); height: auto; margin-top: 0.35rem; }
+/* #180 PC: the image from edge to edge behind the whole hero, anchored to its left edge so the easel (left part of the
+   picture) falls in the dark zone behind the text, and the desk, the boxes and the city show on the right. From the left
+   edge, an opaque dark gradient that clears towards the right; a soft fade at the bottom into the page. */
 @media (min-width: 768px) {
-  .hero { min-height: max(540px, 38vw); display: flex; align-items: center; }
-  .image { left: auto; right: 0; top: 50%; bottom: auto; transform: translateY(-50%); width: 73%; height: auto; aspect-ratio: 1536 / 800;
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 30%), linear-gradient(180deg, transparent 0%, #000 12%, #000 85%, transparent 100%);
-    -webkit-mask-composite: source-in; mask-composite: intersect; }
-  .image img { object-position: 50% 50%; }
-  .shade { background: linear-gradient(90deg, rgba(18, 26, 36, 0.9) 0%, rgba(18, 26, 36, 0.45) 22%, rgba(18, 26, 36, 0) 40%); }
+  .hero { min-height: max(560px, 40vw); display: flex; align-items: center; }
+  .image { inset: 0; height: auto;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 82%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 82%, transparent 100%); }
+  .image img { object-position: 0% 58%; }
+  .shade { background: linear-gradient(90deg, rgba(18, 26, 36, 0.98) 0%, rgba(18, 26, 36, 0.95) 32%, rgba(18, 26, 36, 0.7) 48%, rgba(18, 26, 36, 0.25) 66%, rgba(18, 26, 36, 0.05) 85%); }
   .content { padding-top: 64px; padding-bottom: 64px; width: 100%; }
   .text { max-width: 30rem; }
   .logo { width: min(500px, 100%); }
+}
+@media (min-width: 1600px) {
+  .text { max-width: 34rem; }
 }
 .stripes { background: repeating-linear-gradient(115deg, rgba(125, 211, 252, 0) 0 46px, rgba(125, 211, 252, 0.1) 46px 52px, rgba(125, 211, 252, 0) 52px 120px); mix-blend-mode: screen; }
 /* With a session: a short welcome that fills the window, same night-office image, fading at the four borders, and
