@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { dark } from "./dark-theme";
 
-export type RowMenuItem = { label: string; onSelect: () => void; danger?: boolean };
+// hint: a short clarification in small print under the option (#184).
+export type RowMenuItem = { label: string; onSelect: () => void; danger?: boolean; hint?: string };
 
 // #174: the "⋯" menu of a row (Master screens). Closes when choosing, clicking outside or pressing Escape.
 export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
@@ -23,9 +24,9 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
       className={`grid h-10 w-10 place-items-center rounded-xl text-[#C2CDD8] hover:bg-[#263344] hover:text-[#E6EDF3] ${open ? "bg-[#263344]" : ""} ${dark.focus}`}>
       <MoreHorizontal aria-hidden className="h-5 w-5" />
     </button>
-    {open && <div role="menu" className="absolute right-0 z-40 mt-1 min-w-56 rounded-xl border border-[#2F3D4C] bg-[#202B38] p-1 shadow-2xl shadow-black/40">
+    {open && <div role="menu" className="absolute right-0 z-40 mt-1 min-w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-[#2F3D4C] bg-[#202B38] p-1 shadow-2xl shadow-black/40">
       {items.map(item => <button key={item.label} type="button" role="menuitem" onClick={() => { setOpen(false); item.onSelect(); }}
-        className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${item.danger ? "text-[#F4A3A3] hover:bg-rose-500/10" : "text-[#E6EDF3] hover:bg-[#263344]"} ${dark.focus}`}>{item.label}</button>)}
+        className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-semibold ${item.danger ? "text-[#F4A3A3] hover:bg-rose-500/10" : "text-[#E6EDF3] hover:bg-[#263344]"} ${dark.focus}`}>{item.label}{item.hint && <span className="mt-0.5 block text-xs font-normal text-[#9FB0C2]">{item.hint}</span>}</button>)}
     </div>}
   </div>;
 }

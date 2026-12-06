@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { readInstitution } from "../repositories/institution.repository";
 import { InstitutionForm } from "./InstitutionForm";
+import { MemberList } from "./MemberList";
 import { RouteBar } from "@/components/shared/RouteBar";
 import { dark } from "@/components/shared/dark-theme";
 import { ContactList, type ContactRow } from "@/features/nexus/components/InstitutionDetails";
 import { dateTime } from "@/features/nexus/domain/format";
 import type { InstitutionSection } from "../domain/institution";
-const roleNames = { admin: "Administrador", teacher: "Docente", member: "Miembro" };
 
 // #170: the institution detail for its admins, in the dark neutral theme, one section per screen (D-44) with tabs that
 // wrap on the phone. "Solicitudes" comes first: approving or rejecting is the daily task, with both buttons visible.
@@ -45,13 +45,8 @@ export function InstitutionDetail({ data, contacts, section }: { data: Awaited<R
         </li>)}</ul>
       </section>}
 
-      {section === "miembros" && <section className="mt-6" aria-label="Miembros">
-        <p className={`text-sm ${dark.muted}`}>Habilitar creación de empresas no modifica los roles de campañas existentes.</p>
-        <ul className="mt-3 space-y-3">{data.members.map(m => <li key={m.id} className={`${dark.card} p-4`}>
-          <h2 className="font-bold">{m.name} <span className={`font-normal ${dark.muted}`}>· {roleNames[m.role]} · {m.status === "active" ? "Vigente" : "Revocada"}</span></h2>
-          {m.role !== "admin" && m.status === "active" && <InstitutionForm key={`${m.id}-${m.revision}`} institutionId={data.institution.id} kind="member" entityId={m.id} revision={m.revision} role={m.role} />}
-        </li>)}</ul>
-      </section>}
+      {/* #184: compact rows with a search and "⋯" (MemberList). */}
+      {section === "miembros" && <section className="mt-6" aria-label="Miembros"><MemberList institutionId={data.institution.id} members={data.members} /></section>}
 
       {/* #6 (D-41): private contacts, only for the admins of this institution. */}
       {section === "contactos" && <section className="mt-6" aria-label="Contactos">{contacts ? <ContactList contacts={contacts} tone="dark" /> : <p className={dark.muted}>Sin contactos cargados.</p>}</section>}
