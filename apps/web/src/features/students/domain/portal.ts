@@ -30,7 +30,8 @@ const GAME_PATH = /^\/alumno\/partidas\/([0-9a-f-]{36})(?:\/(ficha|dashboard))?\
 
 // Where the person is (highlighted tab) and which game the game tabs point to: the open one, or the default.
 export function portalLocation(pathname: string, defaultGameId: string | null): { active: PortalTab; gameId: string | null } {
-  if (pathname.startsWith("/alumno/cuenta")) return { active: "cuenta", gameId: defaultGameId };
+  // #176: "Mis instituciones" belongs to the account: its bottom bar marks "Cuenta", not "Partidas".
+  if (pathname.startsWith("/alumno/cuenta") || pathname.startsWith("/instituciones")) return { active: "cuenta", gameId: defaultGameId };
   const match = GAME_PATH.exec(pathname);
   if (match) return { active: match[2] === "dashboard" ? "dashboard" : "ficha", gameId: match[1] };
   return { active: "partidas", gameId: defaultGameId };
