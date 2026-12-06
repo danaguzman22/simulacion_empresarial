@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { dark } from "@/components/shared/dark-theme";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { getMyInstitutions } from "@/features/institutions/application/get-institutions";
@@ -26,5 +27,7 @@ export default async function JoinPage({ searchParams }: { searchParams: Promise
         : data.requests.some(r => r.institutionId === i.id && r.status === "pending") ? <p className="mt-2 rounded-xl border border-[#1F6B49] bg-[#153328] px-4 py-3 text-sm text-[#B7F0D0]">{requestSentMessage}</p>
         : <InstitutionForm institutionId={i.id} kind="request" />}
     </article>)}
+    {/* #176: registering an institution is rare for a participant: a small link at the end instead of a tab. */}
+    <p className={`mt-8 text-xs ${dark.muted}`}>¿Tu institución todavía no está en NEXUS? <Link href="/instituciones/registrar" className="font-semibold text-[#7DD3FC] hover:underline">Registrala</Link>.</p>
   </>;
 }
