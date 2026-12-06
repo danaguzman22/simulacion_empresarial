@@ -5,7 +5,7 @@ import { ruleAction,type RuleActionState } from "../application/rule-actions";
 import { effectFields } from "../domain/rule";
 import type { readRules } from "../repositories/rule.repository";
 type Data=Awaited<ReturnType<typeof readRules>>;
-const field="w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2";
+const field="mt-1.5 w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 font-normal text-[#E6EDF3]";
 export function RuleForm({data,rule,remove=false}:{data:Data;rule?:Data["rules"][number];remove?:boolean}){
  const runtime=data.canEditEffects===true;
  const router=useRouter(),busy=useRef(false),id=useRef<string|null>(rule?.id??null),nextRow=useRef(rule?.effects.length??0);
@@ -19,20 +19,20 @@ export function RuleForm({data,rule,remove=false}:{data:Data;rule?:Data["rules"]
   <fieldset disabled={pending} className="space-y-3">
    {remove?<label className="flex gap-2"><input type="checkbox" name="confirmed" required/>Confirmo eliminar esta regla.</label>:<>
     {!runtime&&<>
-    <label className="block">Nombre<input name="name" required maxLength={160} defaultValue={rule?.name} className={field}/></label>
-    <label className="block">Descripción<textarea name="description" maxLength={5000} defaultValue={rule?.description??""} className={field}/></label>
-    <label className="block">Momento<select name="triggerType" className={field}><option value="round_end">Al finalizar cada período</option></select></label>
-    <label className="block">Orden de aplicación<input name="position" type="number" min={0} max={2147483647} required defaultValue={rule?.position??data.rules.length} className={field}/></label>
-    <label className="block">Mensaje público<textarea name="displayMessage" maxLength={5000} defaultValue={rule?.displayMessage??""} className={field}/></label>
+    <label className="block text-sm font-semibold text-[#C2CDD8]">Nombre<input name="name" required maxLength={160} defaultValue={rule?.name} className={field}/></label>
+    <label className="block text-sm font-semibold text-[#C2CDD8]">Descripción<textarea name="description" maxLength={5000} defaultValue={rule?.description??""} className={field}/></label>
+    <label className="block text-sm font-semibold text-[#C2CDD8]">Momento<select name="triggerType" className={field}><option value="round_end">Al finalizar cada período</option></select></label>
+    <label className="block text-sm font-semibold text-[#C2CDD8]">Orden de aplicación<input name="position" type="number" min={0} max={2147483647} required defaultValue={rule?.position??data.rules.length} className={field}/></label>
+    <label className="block text-sm font-semibold text-[#C2CDD8]">Mensaje público<textarea name="displayMessage" maxLength={5000} defaultValue={rule?.displayMessage??""} className={field}/></label>
     <label className="flex gap-2"><input type="checkbox" name="visible" defaultChecked={!rule||rule.visibility==="display"}/>Visible en Display</label>
     <label className="flex gap-2"><input type="checkbox" name="enabled" defaultChecked={rule?.enabled??true}/>Habilitada</label>
     </>}
-    {runtime&&<label className="block">Motivo del cambio<textarea name="reason" required maxLength={2000} className={field}/></label>}
+    {runtime&&<label className="block text-sm font-semibold text-[#C2CDD8]">Motivo del cambio<textarea name="reason" required maxLength={2000} className={field}/></label>}
     <h4 className="font-bold">Efectos</h4>
     {effects.map(e=>{const value=effectFields(e.amount);return <div key={e.key} className="grid gap-3 rounded-xl border border-[#2F3D4C] p-3 sm:grid-cols-3">
-     <label>KPI{runtime?<><input type="hidden" name="kpiId" value={e.kpiId}/><p>{data.kpis.find(k=>k.id===e.kpiId)?.name}</p></>:<select name="kpiId" required defaultValue={e.kpiId} className={field}><option value="">Seleccionar indicador</option>{data.kpis.map(k=><option key={k.id} value={k.id}>{k.name} ({k.unit})</option>)}</select>}</label>
-     <label>Operación<select name="direction" defaultValue={value.direction} className={field}><option value="increase">Aumentar</option><option value="decrease">Disminuir</option></select></label>
-     <label>Valor<input name="magnitude" required maxLength={64} inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" defaultValue={value.magnitude} placeholder="Ej.: 5000" className={field}/></label>
+     <label className="text-sm font-semibold text-[#C2CDD8]">KPI{runtime?<><input type="hidden" name="kpiId" value={e.kpiId}/><p>{data.kpis.find(k=>k.id===e.kpiId)?.name}</p></>:<select name="kpiId" required defaultValue={e.kpiId} className={field}><option value="">Seleccionar indicador</option>{data.kpis.map(k=><option key={k.id} value={k.id}>{k.name} ({k.unit})</option>)}</select>}</label>
+     <label className="text-sm font-semibold text-[#C2CDD8]">Operación<select name="direction" defaultValue={value.direction} className={field}><option value="increase">Aumentar</option><option value="decrease">Disminuir</option></select></label>
+     <label className="text-sm font-semibold text-[#C2CDD8]">Valor<input name="magnitude" required maxLength={64} inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" defaultValue={value.magnitude} placeholder="Ej.: 5000" className={field}/></label>
      {!runtime&&<button type="button" className="underline" onClick={()=>{if(!rule)id.current=null;setEffects(old=>old.filter(v=>v.key!==e.key));}}>Quitar efecto</button>}
     </div>;})}
     {!runtime&&<button type="button" disabled={!data.kpis.length||effects.length>=data.kpis.length} className="underline disabled:opacity-50" onClick={()=>{if(!rule)id.current=null;const key=nextRow.current++;setEffects(old=>[...old,{key,kpiId:"",amount:""}]);}}>+ Agregar efecto</button>}

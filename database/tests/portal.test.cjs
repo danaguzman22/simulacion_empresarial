@@ -15,6 +15,8 @@ assert.equal(defaultPortalGame([{id:A,status:'completed'},{id:B,status:'paused'}
 assert.equal(defaultPortalGame([{id:A,status:'draft'},{id:B,status:'ready'}]),null);
 // Where the person is, and which game the game tabs open (the one on screen wins).
 assert.deepEqual(plain(portalLocation('/alumno',C)),{active:'partidas',gameId:C});
+// #176: on Mis instituciones the bottom bar marks Cuenta.
+for(const p of ['/instituciones','/instituciones/unirme','/instituciones/solicitudes'])assert.deepEqual(plain(portalLocation(p,C)),{active:'cuenta',gameId:C},p);
 assert.deepEqual(plain(portalLocation(`/alumno/partidas/${A}/ficha`,C)),{active:'ficha',gameId:A});
 assert.deepEqual(plain(portalLocation(`/alumno/partidas/${A}/dashboard`,C)),{active:'dashboard',gameId:A});
 assert.deepEqual(plain(portalLocation(`/alumno/partidas/${A}`,null)),{active:'ficha',gameId:A});

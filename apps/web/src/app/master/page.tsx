@@ -8,8 +8,9 @@ import { findSharedCampaigns } from "@/features/campaigns/repositories/campaign.
 import { SharedCampaigns } from "@/features/campaigns/components/SharedCampaigns";
 import { createCompanyNotice, panelLayout, panelView } from "@/features/companies/domain/panel";
 import Image from "next/image";
-import { ArrowRight, Building2, ChevronRight, Plus, UserPlus } from "lucide-react";
+import { ArrowRight, Building2, ChevronRight, UserPlus } from "lucide-react";
 import { dark } from "@/components/shared/dark-theme";
+import { FloatingPanel } from "@/components/shared/FloatingPanel";
 import {
   redirect,
 } from "next/navigation";
@@ -81,10 +82,7 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
       {view.current === "campanas" && layout.shared && <section className="mt-5"><SharedCampaigns campaigns={shared} /></section>}
       {view.current === "empresas" && layout.companies && <section className="relative mt-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-extrabold">Mis empresas</h2>
-          {layout.createForm && <details className="group w-full sm:w-auto">
-            <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold ${dark.primary} ${dark.focus}`}><Plus aria-hidden className="h-4 w-4" />Crear empresa</summary>
-            <div className={`${dark.card} mt-3 p-5 sm:absolute sm:right-4 sm:z-20 sm:w-[26rem]`}><CreateCompanyForm institutions={institutions} /></div>
-          </details>}
+          {layout.createForm && <FloatingPanel label="Crear empresa"><CreateCompanyForm institutions={institutions} /></FloatingPanel>}
         </div>
         {companies.length === 0 ? <p className={`${dark.card} mt-3 p-5 ${dark.soft}`}>Todavía no hay empresas. Creá la primera empresa ficticia para empezar una simulación.</p>
           : <ul className="mt-3 grid gap-3 md:grid-cols-2">{companies.map(company => <li key={company.id}>
