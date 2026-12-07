@@ -288,6 +288,13 @@
       "when": 1796370416150,
       "tag": "0040_kpi_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796620566169,
+      "tag": "0041_in_game_edits",
+      "breakpoints": true
     }
   ]
 }
