@@ -32,7 +32,7 @@ export async function RoleCards({ scope }: { scope: CardScope }) {
       return <div key={card.id} className="relative">
         <RoleCardView card={card} actions={<>
           <Link href={view} className="rounded-lg border border-[#2F3D4C] px-3 py-1.5 text-xs font-semibold text-[#E6EDF3] hover:bg-[#263344]">Ver</Link>
-          {data.canEdit && <Link href={cardEditHref(scope, data.campaignId, card.id)} className="rounded-lg border border-[#38BDF8] px-3 py-1.5 text-xs font-bold text-[#7DD3FC] hover:bg-[#38BDF8]/10">Editar ficha</Link>}
+          {(data.canEdit || data.canEditLive) && <Link href={cardEditHref(scope, data.campaignId, card.id)} className="rounded-lg border border-[#38BDF8] px-3 py-1.5 text-xs font-bold text-[#7DD3FC] hover:bg-[#38BDF8]/10">Editar ficha</Link>}
         </>} />
         {/* The whole card opens it; the buttons stay clickable above this layer. */}
         <Link href={view} aria-label={`Ver ${card.name}`} className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-2 focus-visible:outline-[#7DD3FC]" />

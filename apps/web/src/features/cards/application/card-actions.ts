@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { getAuthenticatedUserId } from "@/features/auth/application/get-authenticated-user-id";
 import { PreparationError } from "@/features/preparation/domain/preparation";
-import { gameCardFields, type CardScope } from "../domain/card";
+import { gameCardFields, type CardScope, liveCardErrorMessage } from "../domain/card";
 import { createModifierDefinition, createResponsibility, addCardToGame, addCampaignCardsToGame, readCards, saveCard } from "../repositories/card.repository";
 
 export type CardActionState = { error?: string; success?: string };
@@ -35,6 +35,8 @@ export async function cardAction(_previous: CardActionState, form: FormData): Pr
     return { success: "Ficha guardada." };
   } catch (error) {
     if (error instanceof PreparationError) return { error: error.message };
+    const live = liveCardErrorMessage(error);
+    if (live) return { error: live };
     console.error("Error guardando ficha", error);
     return { error: "No se pudo guardar. Recargá los datos antes de reintentar." };
   }

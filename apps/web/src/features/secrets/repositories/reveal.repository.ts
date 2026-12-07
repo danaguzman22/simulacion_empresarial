@@ -15,7 +15,13 @@ export async function configureReveals(actor: string, input: { gameId: string; c
   return db.transaction(async tx => {
     const { game, role } = await access(tx, input.gameId, actor, true);
     const states = await tx.select({ phase: gameStateSets.phase, frozenAt: gameStateSets.frozenAt }).from(gameStateSets).where(eq(gameStateSets.gameId, game.id));
-    if (!canWritePreparation(role) || !cardsEditable(game.status, states)) throw new RevealError("Solo el Master o el Co-Master pueden configurar revelaciones durante la preparación.");
+    // #155 (D-55): also with the game active or paused, never below the reveals already used (the database checks it too).
+    const live = game.status === "active" || game.status === "paused";
+    if (!canWritePreparation(role) || (!cardsEditable(game.status, states) && !live)) throw new RevealError("Solo el Master o el Co-Master pueden configurar revelaciones, en preparación o con la partida en juego.");
+    if (live) {
+      const [spent] = await tx.select({ n: sql<number>`count(*)::int` }).from(reveals).where(and(eq(reveals.cardId, input.cardId), isNull(reveals.discardedAt)));
+      if (input.limit < spent.n) throw new RevealError(`El máximo no puede ser menor que las revelaciones que el departamento ya usó (${spent.n}).`);
+    }
     const updated = await tx.update(cards).set({ secretRevealLimit: input.limit, secretRevealSeconds: input.seconds, revision: input.revision + 1, updatedBy: actor, updatedAt: new Date() })
       .where(and(eq(cards.id, input.cardId), eq(cards.gameId, game.id), eq(cards.campaignId, game.campaignId), eq(cards.revision, input.revision))).returning({ id: cards.id });
     if (!updated.length) throw new RevealError("La ficha cambió. Recargá los datos.");

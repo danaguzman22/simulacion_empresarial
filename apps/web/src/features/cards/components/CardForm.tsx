@@ -13,7 +13,9 @@ const labels = { name: "Nombre del rol", department: "Departamento", description
 type Section = "identidad" | "responsabilidades" | StructureSection | "objetivos";
 // #78: the card in its own screen, one section at a time (side menu). Every section stays mounted (only hidden), so
 // changing section never loses what was typed and the whole card is saved at once, as before.
-export function CardForm({ scope, card, catalogue, modifierCatalogue, doneHref }: { scope: CardScope; card?: CardView; catalogue: { label: string }[]; modifierCatalogue: ModifierDefinition[]; doneHref: string }) {
+// #155 (D-55): live = the game is active or paused: no templates; department, visual identity and archetype stay as
+// they are; abilities keep their number, order, type and scope. Everything else can be corrected (the database checks it).
+export function CardForm({ scope, card, catalogue, modifierCatalogue, doneHref, live = false }: { scope: CardScope; card?: CardView; catalogue: { label: string }[]; modifierCatalogue: ModifierDefinition[]; doneHref: string; live?: boolean }) {
   const [state, action, pending] = useActionState(cardAction, {});
   const router = useRouter();
   const [section, setSection] = useState<Section>("identidad");
@@ -72,8 +74,9 @@ export function CardForm({ scope, card, catalogue, modifierCatalogue, doneHref }
   return <form action={action} onInvalidCapture={showInvalid} className="space-y-5">
     <input type="hidden" name="kind" value={scope.kind} /><input type="hidden" name="scopeId" value={scope.id} /><input type="hidden" name="operation" value="save" />
     <input type="hidden" name="cardId" value={card?.id ?? ""} /><input type="hidden" name="revision" value={card?.revision ?? 0} />
-    <label className="block text-sm">Ficha prediseñada<select defaultValue="" onChange={e => applyPreset(e.target.value)} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3"><option value="">Elegir una plantilla…</option>{cardPresets.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-    <p className="text-xs text-[#9FB0C2]">Elegir una plantilla completa todas las secciones: identidad, responsabilidades, modificadores, habilidades, debilidad, restricción y objetivos (el secreto queda como Solo Master y Co-Master). Podés editarlos antes de guardar.</p>
+    {live && <p role="note" className="rounded-xl border border-[#7A4A16] bg-[#3A2A17]/50 p-4 text-sm text-[#FDBA74]"><b>La partida está en juego.</b> Podés corregir los textos, las responsabilidades, los modificadores, las debilidades, las restricciones y los objetivos (también el secreto). El departamento, la identidad visual y el arquetipo no cambian. Cada cambio queda en Registros, y el equipo ve la ficha nueva al recargarla.</p>}
+    {!live && <><label className="block text-sm">Ficha prediseñada<select defaultValue="" onChange={e => applyPreset(e.target.value)} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3"><option value="">Elegir una plantilla…</option>{cardPresets.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
+    <p className="text-xs text-[#9FB0C2]">Elegir una plantilla completa todas las secciones: identidad, responsabilidades, modificadores, habilidades, debilidad, restricción y objetivos (el secreto queda como Solo Master y Co-Master). Podés editarlos antes de guardar.</p></>}
     <div className="grid gap-6 md:grid-cols-[14rem_1fr]">
     <nav aria-label="Secciones de la ficha" className="overflow-x-auto md:overflow-visible">
       <ul className="flex min-w-max gap-2 border-b border-[#2F3D4C] pb-2 md:min-w-0 md:flex-col md:border-b-0 md:border-r md:pb-0 md:pr-4">
@@ -86,13 +89,13 @@ export function CardForm({ scope, card, catalogue, modifierCatalogue, doneHref }
     <div className="min-w-0 space-y-4">
     <section hidden={section !== "identidad"} data-section="identidad" className="space-y-3 rounded-xl border border-[#2F3D4C] p-4"><h3 className="text-lg font-bold">Identidad e información</h3>
     <label className="block text-sm text-[#C2CDD8]">Arquetipo
-      <select name="archetype" value={archetype} onChange={e => setArchetype(e.target.value as Archetype)} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3 text-[#E6EDF3]">
+      <select name="archetype" value={archetype} disabled={live} onChange={e => setArchetype(e.target.value as Archetype)} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3 text-[#E6EDF3] disabled:opacity-60">
         {archetypes.map(key => <option key={key} value={key}>{key === "ninguno" ? "Ninguno (se usa la identificación visual)" : `${archetypeInfo[key].emoji} ${archetypeLabels[key]}`}</option>)}
       </select>
       <span className="mt-1 block text-xs text-[#9FB0C2]">En la carta, el arquetipo pone el dibujo y el color. Sin arquetipo se usa el emoji de la identificación visual.</span>
     </label>
     {gameCardFields.filter(field => !["responsibilities", "individualObjective", "secretObjective"].includes(field)).map(field => <label key={field} className="block text-sm text-[#C2CDD8]">{labels[field]}
-      <textarea name={field} value={fields[field]} onChange={e => setFields(old => ({ ...old, [field]: e.target.value }))} required={field === "name"} maxLength={["name", "department", "visualIdentity"].includes(field) ? 160 : 5000} rows={["name", "department", "visualIdentity"].includes(field) ? 1 : 3} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3 text-[#E6EDF3]" />
+      <textarea name={field} value={fields[field]} onChange={e => setFields(old => ({ ...old, [field]: e.target.value }))} required={field === "name"} readOnly={live && ["department", "visualIdentity"].includes(field)} maxLength={["name", "department", "visualIdentity"].includes(field) ? 160 : 5000} rows={["name", "department", "visualIdentity"].includes(field) ? 1 : 3} className="mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-3 text-[#E6EDF3]" />
     </label>)}
     </section>
     <section hidden={section !== "responsabilidades"} data-section="responsabilidades" className="rounded-xl border border-[#2F3D4C] p-4"><h3 className="text-lg font-bold">Responsabilidades ({selected.length})</h3>
@@ -104,7 +107,7 @@ export function CardForm({ scope, card, catalogue, modifierCatalogue, doneHref }
       {catalogueError && <p role="alert" className="text-red-300">{catalogueError}</p>}
     </fieldset>
     </section>
-    <CardStructureEditor scope={scope} value={structure} onChange={setStructure} catalogue={modifierCatalogue} section={section} />
+    <CardStructureEditor scope={scope} value={structure} onChange={setStructure} catalogue={modifierCatalogue} section={section} live={live} original={card?.abilities ?? []} />
     <section hidden={section !== "objetivos"} data-section="objetivos" className="rounded-xl border border-[#2F3D4C] p-4"><h3 className="text-lg font-bold">Objetivos del personaje</h3>
       {([['individualObjective','Objetivo público'],['secretObjective','Objetivo secreto · Solo Master y Co-Master']] as const).map(([key,label])=><label key={key} className="mt-3 block text-sm">{label}<textarea name={key} rows={3} maxLength={5000} value={fields[key]} onChange={e=>setFields(old=>({...old,[key]:e.target.value}))} className="mt-1 block w-full rounded-xl bg-[#121A24] p-3"/></label>)}
       <p className="mt-2 text-xs text-[#9FB0C2]">Son objetivos del rol, independientes de las metas generales de la partida.</p>

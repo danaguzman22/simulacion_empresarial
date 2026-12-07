@@ -4,7 +4,8 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { createSuccessorGame } from "./create-successor.repository";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { access } from "@/features/preparation/repositories/preparation.repository";
 import { db } from "@/db";
 import { campaigns, campaignMembers, games, companies, gameLifecycleChanges } from "@/db/schema";
 import { canCreateGame } from "../domain/game-access";
@@ -91,3 +92,15 @@ export async function findGamesByCampaign(campaignId: string, actorId: string) {
     .orderBy(asc(games.sequence));
 }
 
+
+// #155 (D-59): the Master or the Co-Master edits the name and the description of a game, in any state. The actor is
+// declared for this transaction (nexus.detail_actor): the database checks the role again and writes the history.
+export async function updateGameDetails(actorId: string, input: { gameId: string; name: string; description: string | null }) {
+  return db.transaction(async tx => {
+    const { game } = await access(tx, input.gameId, actorId, true);
+    if (game.name === input.name && (game.description ?? null) === input.description) return { changed: false };
+    await tx.execute(sql`select set_config('nexus.detail_actor', ${actorId}, true)`);
+    await tx.update(games).set({ name: input.name, description: input.description, updatedAt: new Date() }).where(eq(games.id, game.id));
+    return { changed: true };
+  });
+}

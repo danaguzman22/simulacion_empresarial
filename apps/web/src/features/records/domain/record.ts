@@ -1,5 +1,5 @@
 import { allPeriodsCompleted } from "@/features/rounds/domain/round";
-export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game" | "ability";
+export type RecordKind = "manual" | "situation" | "rule" | "rule_change" | "round" | "game" | "ability" | "card_edit";
 export type RecordEffect = {
   name: string;
   before: string;
@@ -47,7 +47,41 @@ export type RecordsSource = {
   lifecycle: Array<Audit & { operationId: string; operation: string; details: unknown }>;
   // #23: ability uses (also undone ones and the ones a Reset discarded).
   abilityUses?: Array<{ id: string; actorId: string; roundId: string; department: string; ability: string; periodLabel: string; roundSequence: number; usedAt: Stamp; undoneAt: Stamp | null; undoneBy: string | null; discardedAt: Stamp | null }>;
+  // #155 (D-55, D-59): card edits during the game and changes of the game's name or description. "hidden": the reader
+  // is the Observer and the field is private (secret objective, private information); the server sends no values.
+  cardChanges?: Array<{ id: string; actorId: string; createdAt: Stamp; transactionId: string; cardId: string; card: string; field: string; before: unknown; after: unknown; hidden: boolean }>;
+  detailChanges?: Array<{ id: string; actorId: string; createdAt: Stamp; transactionId: string; field: string; before: string | null; after: string | null }>;
 };
+
+// #155: names of the card fields in Registros, and the fields the Observer sees only as "modificado".
+export const cardFieldLabels: Record<string, string> = {
+  name: "Nombre", description: "Descripción", responsibilities: "Responsabilidades", selected_responsibilities: "Responsabilidades elegidas",
+  public_information: "Información pública", private_information: "Información privada", individual_objective: "Objetivo individual",
+  secret_objective: "Objetivo secreto", configured_modifiers: "Modificadores", ana: "ANA", vis: "VIS", neg: "NEG", ope: "OPE", ada: "ADA",
+  abilities: "Habilidades", weaknesses: "Debilidades", restrictions: "Restricciones", secret_reveal_limit: "Máximo de revelaciones",
+  secret_reveal_seconds: "Duración de cada revelación (segundos)",
+};
+export const observerHiddenCardFields = ["secret_objective", "private_information"];
+export const hiddenValue = "Modificado (contenido reservado)";
+const recordTextMax = 600;
+/** A card value as one readable line: texts as they are, lists by name (abilities with their limit). */
+export function describeCardValue(value: unknown): string {
+  const clip = (text: string) => text.length > recordTextMax ? `${text.slice(0, recordTextMax - 1)}…` : text;
+  if (value === null || value === undefined || value === "") return "Sin contenido";
+  if (typeof value === "string") return clip(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "Ninguno";
+    return clip(value.map(item => {
+      if (typeof item === "string") return item;
+      const o = object(item), name = string(o.name) ?? string(o.label) ?? "Sin nombre";
+      if ("useLimit" in o) return `${name} (${typeof o.useLimit === "number" ? `${o.useLimit} ${o.useScope === "round" ? "por período" : "por partida"}` : "sin límite"})`;
+      if (typeof o.value === "number") return `${name}: ${o.value}`;
+      return name;
+    }).join(" · "));
+  }
+  return "Valor registrado";
+}
 
 const object = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const string = (value: unknown) => typeof value === "string" ? value : null;
@@ -168,6 +202,25 @@ export function composeRecords(data: RecordsSource): RecordsData {
     if (u.undoneAt) events.push({ ...base(`ability-undo:${u.id}`, "ability", u.undoneAt, "Uso de habilidad deshecho"), periodId: period(u.roundId), actor: actor(u.undoneBy), discardedByResetId: discarded,
       title: `Uso deshecho: ${u.department || "Un departamento"} · ${u.ability}`, description: `El uso de ${label} vuelve a estar disponible y salió del muro.` });
   }
+  // #155: one event per saved card (all the fields changed in the same save) and per saved name/description.
+  for (const [key, rows] of group(data.cardChanges ?? [], c => `${c.cardId}:${c.transactionId}`)) {
+    rows.sort((a, b) => compare(a.field, b.field) || compare(a.id, b.id));
+    const first = rows[0];
+    events.push({ ...base(`card-edit:${key}`, "card_edit", first.createdAt, "Edición de ficha durante la partida"), actor: actor(first.actorId) && roles.get(first.actorId) ? `${actor(first.actorId)} (${roles.get(first.actorId)})` : actor(first.actorId),
+      title: `Ficha de ${first.card || "un departamento"} modificada`, description: `Cambió: ${rows.map(r => cardFieldLabels[r.field] ?? r.field).join(", ")}.`,
+      effects: rows.map(r => r.hidden ? { name: cardFieldLabels[r.field] ?? r.field, before: hiddenValue, after: hiddenValue, variation: null }
+        : { name: cardFieldLabels[r.field] ?? r.field, before: describeCardValue(r.before), after: describeCardValue(r.after), variation: null }),
+    });
+  }
+  for (const [key, rows] of group(data.detailChanges ?? [], c => c.transactionId)) {
+    rows.sort((a, b) => compare(a.field, b.field) || compare(a.id, b.id));
+    const first = rows[0];
+    events.push({ ...base(`detail:${key}`, "game", first.createdAt, "Edición de la partida"), actor: actor(first.actorId) && roles.get(first.actorId) ? `${actor(first.actorId)} (${roles.get(first.actorId)})` : actor(first.actorId),
+      title: rows.some(r => r.field === "name") ? "Nombre de la partida modificado" : "Descripción de la partida modificada",
+      description: "Cambio de los datos de la partida.",
+      effects: rows.map(r => ({ name: r.field === "name" ? "Nombre" : "Descripción", before: describeCardValue(r.before), after: describeCardValue(r.after), variation: null })),
+    });
+  }
   for (const row of data.starts) events.push({ ...base(`start:${row.id}`, "game", row.createdAt, "Inicio registrado en preparación"), title: "Partida iniciada", actor: actor(row.actorId),
     description: "Se confirmó el inicio de la simulación.", discardedByResetId: resetByInitial.get(string(object(row.details).initialStateSetId) ?? "") ?? null,
   });
@@ -193,7 +246,7 @@ export function composeRecords(data: RecordsSource): RecordsData {
   }
   // Stable IDs break any remaining ties. A derived evaluation milestone follows
   // its close event even though both intentionally have the same timestamp.
-  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, ability: 45, rule_change: 50, rule: 60, round: 70, game: 90 };
+  const ranks: Record<RecordKind, number> = { manual: 40, situation: 40, ability: 45, card_edit: 48, rule_change: 50, rule: 60, round: 70, game: 90 };
   const rank = (e: RecordEvent) => e.id.startsWith("start:") ? 0 : e.id.startsWith("evaluation:") ? 80 : tiePriorities.get(e.id) ?? ranks[e.kind];
   events.sort((a, b) => compare(a.occurredAt, b.occurredAt) || rank(a) - rank(b) || compare(a.id, b.id));
   return { periods, events, hasResets: data.lifecycle.some(l => l.operation === "reset") };

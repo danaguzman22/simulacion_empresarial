@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getAuthenticatedUserId } from "@/features/auth/application/get-authenticated-user-id";
 import { PreparationError, UUID_PATTERN } from "@/features/preparation/domain/preparation";
 import { deleteGame, finishGame, GameLifecycleError, resetGame, restartCompletedGame } from "../repositories/game-lifecycle.repository";
+import { validateGameDetails } from "../domain/game";
 
 export type GameLifecycleActionState = { error?: string; success?: string; gameId?: string };
 
@@ -47,7 +48,9 @@ export async function restartCompletedGameAction(_previous: GameLifecycleActionS
     const gameId = String(form.get("gameId"));
     const operationId = String(form.get("operationId"));
     if (!actorId || !UUID_PATTERN.test(gameId) || !UUID_PATTERN.test(operationId)) throw new GameLifecycleError("Los datos de reinicio no son válidos.");
-    const result = await restartCompletedGame(actorId, { gameId, operationId });
+    const details = validateGameDetails(form.get("name"), null);
+    if ("error" in details) return { error: details.error };
+    const result = await restartCompletedGame(actorId, { gameId, operationId, name: details.name });
     revalidatePath("/master/campanas/[id]", "page");
     return { success: "Partida siguiente creada desde el estado final.", gameId: result.gameId };
   } catch (error) {

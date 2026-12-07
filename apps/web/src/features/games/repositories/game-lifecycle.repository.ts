@@ -12,7 +12,7 @@ import { db } from "@/db";
 import { cardAbilityUses, campaignMembers, campaigns, gameKpiChanges, gameKpis, gameLifecycleChanges, gamePeriodChanges, gamePreparationChanges, gameStateSets, gameStateValues, games, roundChanges, rounds } from "@/db/schema";
 import { access, hash, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { confirmNameMatches } from "@/components/shared/confirm-name";
-import { resettableStatuses } from "../domain/game";
+import { gamePlayedDeleteMessage, nextGameName, resettableStatuses } from "../domain/game";
 
 export class GameLifecycleError extends Error {}
 
@@ -66,6 +66,13 @@ export async function finishGame(actorId: string, input: { gameId: string; opera
     await tx.update(games).set({ status: "completed", completedAt: now, updatedAt: now }).where(and(eq(games.id, game.id), eq(games.status, "evaluation")));
     return { replayed: false, finalStateSetId: final.id };
   });
+}
+
+// #155: started at least once: running, finished, or back in preparation after a reset (same rule as the database).
+async function everPlayed(tx: Transaction, game: { id: string; status: string; startedAt: Date | null }) {
+  if (!["draft", "ready"].includes(game.status) || game.startedAt) return true;
+  const [reset] = await tx.select({ id: gameLifecycleChanges.id }).from(gameLifecycleChanges).where(and(eq(gameLifecycleChanges.gameId, game.id), eq(gameLifecycleChanges.operation, "reset"))).limit(1);
+  return !!reset;
 }
 
 // #107: reset and delete are confirmed by typing the game's name; checked here, under the lock, against the stored name.
@@ -135,6 +142,9 @@ export async function deleteGame(actorId: string, input: { gameId: string; opera
     requireConfirmName(input.confirmName, game.name);
     await ensureLastGame(tx, game.id, game.campaignId);
     if (game.status === "completed") throw new GameLifecycleError("Una partida completada no se puede eliminar.");
+    // #155: a game that was ever played (started, or reset after a start) keeps its history: it is never deleted
+    // (the database refuses it too, 0041). It can be reset with "Reiniciar esta partida".
+    if (await everPlayed(tx, game)) throw new GameLifecycleError(gamePlayedDeleteMessage);
     await lifecycleContext(tx, game.id, "delete");
     await lifecycleAudit(tx, actorId, { operationId: input.operationId, gameId: game.id, campaignId: game.campaignId, operation: "delete", details: { deletedGameId: game.id, sequence: game.sequence } });
     await deleteGoals(tx, game.id);
@@ -157,7 +167,7 @@ export async function deleteGame(actorId: string, input: { gameId: string; opera
   });
 }
 
-export async function restartCompletedGame(actorId: string, input: { gameId: string; operationId: string }) {
+export async function restartCompletedGame(actorId: string, input: { gameId: string; operationId: string; name?: string }) {
   return db.transaction(async (tx) => {
     const replay = await replayLifecycle(tx, actorId, input, "create_from_previous");
     if (replay) return { replayed: true, gameId: replay.gameId! };
@@ -167,7 +177,7 @@ export async function restartCompletedGame(actorId: string, input: { gameId: str
     if (role !== "master") throw new GameLifecycleError("Solo el Master puede reiniciar una partida histórica.");
     await ensureLastGame(tx, game.id, game.campaignId);
     if (game.status !== "completed") throw new GameLifecycleError("Esta acción sobre una partida completada crea una nueva partida.");
-    const created = await createSuccessorGame(tx, actorId, game, { name: `${game.name} (reinicio)`, description: game.description, type: game.type, operationId: input.operationId });
+    const created = await createSuccessorGame(tx, actorId, game, { name: input.name ?? nextGameName(game.name), description: game.description, type: game.type, operationId: input.operationId });
     return { replayed: false, gameId: created.id };
   });
 }
