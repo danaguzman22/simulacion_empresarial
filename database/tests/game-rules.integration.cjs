@@ -146,7 +146,7 @@ async function main() {
  const second=async op=>{const r=(await rounds.readRounds(b.game,master)).rounds[1];await rounds.mutateRound(master,{gameId:b.game,roundId:r.id,operation:op,operationId:randomUUID(),expectedRevision:r.revision});};
  await second('start');await second('finish');assert.equal((await sql`select status::text from games where id=${b.game}`)[0].status,'evaluation');
  await assert.rejects(lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()}),/pendiente de evaluación/);
- await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rules where game_id=${b.game}`)[0].n,0);
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()}),/ya se jugó/);assert((await sql`select count(*)::int n from game_rules where game_id=${b.game}`)[0].n>0,'#155: a played game is never deleted, its history stays');
  // Every write rolls back when a later rule fails; Start does not predict future balances.
  const fail=await fixture();await add(fail.game,definition(fail.cash,'-1000',0));await add(fail.game,definition(fail.cash,'-999999',1));await startGame(fail.game);await roundAction(fail.game,'start');
  const original=await current(fail.game);await assert.rejects(roundAction(fail.game,'finish'),/regla/);assert.equal(await value(fail.game,fail.cash),'128135');assert.equal((await current(fail.game)).revision,original.revision);assert.equal((await ruleRead(fail.game)).executions.length,0);assert.equal((await sql`select status from rounds where game_id=${fail.game}`)[0].status,'active');
@@ -233,7 +233,7 @@ async function main() {
  const archivedRuns=await sql`select discarded_by_reset_id from game_rule_changes where rule_id=${resetId} order by revision`;
  assert.deepEqual(archivedRuns.map(r=>r.discarded_by_reset_id),[resetOperation,secondReset,secondReset]);
  await assert.rejects(sql`update game_rule_changes set discarded_by_reset_id=null where rule_id=${resetId}`);
- await lifecycle.deleteGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where rule_id=${resetId}`)[0].n,0);
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(resetEdit.game),gameId:resetEdit.game,operationId:randomUUID()}),/ya se jugó/);assert((await sql`select count(*)::int n from game_rule_changes where rule_id=${resetId}`)[0].n>0,'#155: a played game is never deleted, its history stays');
  // Normal completion must retain the runtime amount for the successor.
  const completedEdit=await fixture();const completedRule=await add(completedEdit.game,definition(completedEdit.cash));await startGame(completedEdit.game);
  await rules.mutateRule(master,{gameId:completedEdit.game,ruleId:completedRule,operation:'update',expectedRevision:0,runtimeEffects:[{kpiId:completedEdit.cash,amount:'-3000'}],reason:'Acuerdo con proveedor'});
@@ -251,7 +251,7 @@ async function main() {
  assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n,1);
  assert.equal((await ruleRead(deleteEdit.game)).rules[0].effects[0].amount,'-3000');
  await sql.unsafe('DROP TRIGGER zz_fail_game_delete_test ON games; DROP FUNCTION fail_game_delete_test();');
- await lifecycle.deleteGame(master,{confirmName:await nameOf(deleteEdit.game),gameId:deleteEdit.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n,0);
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(deleteEdit.game),gameId:deleteEdit.game,operationId:randomUUID()}),/ya se jugó/);assert((await sql`select count(*)::int n from game_rule_changes where game_id=${deleteEdit.game}`)[0].n>0,'#155: a played game is never deleted, its rule history stays');
  assert.equal((await sql`select count(*)::int n from game_rule_changes c left join games g on g.id=c.game_id where g.id is null`)[0].n,0);
  // A pending lazy close always uses the amount in force before expiry.
  for(const status of ['active','paused']){

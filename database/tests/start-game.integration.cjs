@@ -131,13 +131,15 @@ async function main(){
  // Reset of the started game, then start without duplicating snapshots. D-58 (#153): never once it is pending evaluation.
  const resetInput=op(next.gameId);const nextInitial=await valuesOf(next.gameId,'initial');await lifecycle.resetGame(master,{...resetInput,confirmName:await nameOf(resetInput.gameId)});assert.equal((await lifecycle.resetGame(master,{...resetInput,confirmName:await nameOf(resetInput.gameId)})).replayed,true);assert.deepEqual(await valuesOf(next.gameId,'preparation'),nextInitial);assert.equal((await prep.readPreparation(next.gameId,master)).canEdit,true);assert.equal((await valuesOf(next.gameId,'current')).length,0);assert.equal((await valuesOf(next.gameId,'initial')).length,0);await repo.startGame(master,await request(next.gameId));assert.deepEqual(await valuesOf(next.gameId,'current'),nextInitial);
  await completeRounds(next.gameId);await assert.rejects(lifecycle.resetGame(master,{...op(next.gameId),confirmName:await nameOf(next.gameId)}),/pendiente de evaluación/);
- const deleteActive=op(next.gameId);await lifecycle.deleteGame(master,{...deleteActive,confirmName:await nameOf(deleteActive.gameId)});assert.equal((await sql`SELECT count(*)::int n FROM games WHERE id=${next.gameId}`)[0].n,0);assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);
- const deletionAudit=(await sql`SELECT * FROM game_lifecycle_changes WHERE operation_id=${deleteActive.operationId}`)[0];assert.equal(deletionAudit.game_id,null);assert.equal(deletionAudit.details.subjectGameId,next.gameId);
- await assert.rejects(sql`UPDATE game_lifecycle_changes SET details='{}' WHERE operation_id=${deleteActive.operationId}`);await assert.rejects(sql`DELETE FROM game_lifecycle_changes WHERE operation_id=${deleteActive.operationId}`);
+ // #155: a played game is never deleted (server and database); the deletion audit is checked on the never-started one above.
+ await assert.rejects(lifecycle.deleteGame(master,{...op(next.gameId),confirmName:await nameOf(next.gameId)}),/ya se jugó/);assert.equal((await sql`SELECT count(*)::int n FROM games WHERE id=${next.gameId}`)[0].n,1);assert.deepEqual(await valuesOf(a.game,'final'),updatedCurrent);
+ await assert.rejects(sql.begin(async tx=>{await tx`SELECT set_config('nexus.lifecycle_operation','delete',true),set_config('nexus.lifecycle_game_id',${next.gameId},true)`;await tx`INSERT INTO game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) VALUES (${randomUUID()},${next.gameId},${a.campaign},${master},'delete',${JSON.stringify({subjectGameId:next.gameId})}::jsonb)`;}),/GAME_DELETE_AFTER_START/);
+ const deletionAudit=(await sql`SELECT * FROM game_lifecycle_changes WHERE operation_id=${deleteFuture.operationId}`)[0];assert.equal(deletionAudit.game_id,null);assert.equal(deletionAudit.details.subjectGameId,deleteFuture.gameId);
+ await assert.rejects(sql`UPDATE game_lifecycle_changes SET details='{}' WHERE operation_id=${deleteFuture.operationId}`);await assert.rejects(sql`DELETE FROM game_lifecycle_changes WHERE operation_id=${deleteFuture.operationId}`);
  // Rollback must restore all children if the final DELETE fails.
- const rollback=await fixture();await fill(rollback.game);await repo.startGame(master,await request(rollback.game));
+ const rollback=await fixture();await fill(rollback.game);
  await sql.unsafe("CREATE FUNCTION test_delete_failure() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'late delete failure'; END $$; CREATE TRIGGER test_delete_failure BEFORE DELETE ON games FOR EACH ROW EXECUTE FUNCTION test_delete_failure();");
- await assert.rejects(lifecycle.deleteGame(master,{...op(rollback.game),confirmName:await nameOf(rollback.game)}));assert.equal((await sql`SELECT count(*)::int n FROM rounds WHERE game_id=${rollback.game}`)[0].n,6);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${rollback.game}`)[0].n,3);
+ await assert.rejects(lifecycle.deleteGame(master,{...op(rollback.game),confirmName:await nameOf(rollback.game)}));assert.equal((await sql`SELECT count(*)::int n FROM games WHERE id=${rollback.game}`)[0].n,1);assert.equal((await sql`SELECT count(*)::int n FROM game_state_sets WHERE game_id=${rollback.game}`)[0].n,1);
  await sql.unsafe('DROP TRIGGER test_delete_failure ON games; DROP FUNCTION test_delete_failure();');
 
  // #107: deleting or resetting a game needs its name typed; the server checks it under the lock.
@@ -151,8 +153,10 @@ async function main(){
  assert.equal((await sql`select status::text s from games where id=${named.game}`)[0].s,'active','a wrong name resets nothing');
  await lifecycle.resetGame(master,{...op(named.game),confirmName:'  GAME '});
  assert.notEqual((await sql`select status::text s from games where id=${named.game}`)[0].s,'active','case and extra spaces do not matter');
- assert.equal((await lifecycle.deleteGame(master,{...op(named.game),confirmName:'game'})).replayed,false);
- assert.equal(await count(sql`select count(*)::int n from games where id=${named.game}`),0);
+ // #155: after a start (and a reset) it is never deleted; a never-started game accepts the name variants.
+ await assert.rejects(lifecycle.deleteGame(master,{...op(named.game),confirmName:'game'}),/ya se jugó/);
+ const fresh=await fixture();assert.equal((await lifecycle.deleteGame(master,{...op(fresh.game),confirmName:' game '})).replayed,false);
+ assert.equal(await count(sql`select count(*)::int n from games where id=${fresh.game}`),0);
  console.log('PASS #107: delete and reset refuse a missing or different name (nothing changes), accept case and spacing variants, still Master only');
 
  // #107 (0037): the first game of a campaign records its creation (actor, campaign, number); the database only
@@ -175,7 +179,8 @@ async function main(){
  const old=await fixture();assert.equal(await count(sql`select count(*)::int n from game_lifecycle_changes where game_id=${old.game}`),0);
  const oldCampaign=(await sql`select campaign_id from games where id=${old.game}`)[0].campaign_id;
  await assert.rejects(sql.begin(async tx=>{
-  await tx`update games set description='Tocada en esta transacción' where id=${old.game}`;
+  // #155: touched through updated_at (a name or description change now needs its declared actor, 0041).
+  await tx`update games set updated_at=clock_timestamp() where id=${old.game}`;
   assert.equal((await tx`select xmin::text=(pg_current_xact_id()::xid)::text as same from games where id=${old.game}`)[0].same,true,'the update made its xmin this transaction');
   await tx`insert into game_lifecycle_changes(operation_id,game_id,campaign_id,actor_id,operation,details) values(${randomUUID()},${old.game},${oldCampaign},${master},'create',${JSON.stringify({subjectGameId:old.game,sequence:0})}::jsonb)`;
  }),/GAME_CREATE_AUDIT_INVALID/,'an old game modified in the same transaction is not a creation');

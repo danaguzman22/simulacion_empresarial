@@ -176,7 +176,7 @@ async function main() {
  await lifecycle.resetGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await readSituations(b.game)).situations.length,0);
  assert.equal((await sql`select count(*)::int n from game_kpi_changes where game_id=${b.game}`)[0].n,0);
  await startGame(b.game);assert.equal(await value(b.game,b.cash),'28135');assert.equal((await readSituations(b.game)).situations.length,0);
- await roundAction(b.game,'start');await publish(b.game);await lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()});assert.equal((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n,0);
+ await roundAction(b.game,'start');await publish(b.game);await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(b.game),gameId:b.game,operationId:randomUUID()}),/ya se jugó/);assert((await sql`select count(*)::int n from game_situations where game_id=${b.game}`)[0].n>0,'#155: a played game is never deleted, its history stays');
  const grants=await sql`select relrowsecurity from pg_class where oid='public.game_situations'::regclass`;assert(grants[0].relrowsecurity);
  for(const role of ['anon','authenticated']){const [p]=await sql`select has_table_privilege(${role},'public.game_situations','SELECT,INSERT,UPDATE,DELETE') allowed`;assert.equal(p.allowed,false);}
  console.log('PASS: informative/multiple effects; exact numeric math; roles; states; idempotence; stale revision/concurrency; atomic rollback; immutable initial/history; final once; reset/delete; successor; RLS.');

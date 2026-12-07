@@ -9,6 +9,7 @@ vm.runInNewContext(code,{exports:moduleExports,console,require(name){
  if(name==='next/navigation')return {redirect(url){redirects.push(url);throw {redirect:url};}};
  if(name.includes('get-authenticated-user-id'))return {getAuthenticatedUserId:async()=>gameId};
  if(name.includes('domain/preparation'))return {PreparationError,UUID_PATTERN:/^[a-f0-9-]{36}$/};
+ if(name==='../domain/game')return {validateGameDetails:()=>({error:'x'})};
  if(name.includes('game-lifecycle.repository'))return {GameLifecycleError:BusinessError,deleteGame:async(actor,input)=>{received.push(input);if(fail)throw new BusinessError('Datos protegidos');return {campaignId};}};
  throw Error(name);
 }});
