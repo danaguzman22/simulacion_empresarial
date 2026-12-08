@@ -53,3 +53,11 @@ const edit=events.find(e=>e.kind==='card_edit');assert.equal(edit.title,'Ficha d
 assert.equal(edit.effects.find(e=>e.name==='Objetivo secreto').after,record.hiddenValue);
 const detail=events.find(e=>e.id==='detail:t2');assert.equal(detail.title,'Nombre de la partida modificado');assert.equal(detail.effects[0].after,'Nueva');
 console.log('PASS Registros: one event per saved card or game; hidden fields only say "modificado"');
+
+// Restrictions: the Observer receives only the public ones; a change of private ones only says "modificado".
+const priv={name:'PRIV-R',description:'oculta',condition:'',visibility:'private'},pub={name:'Pública',description:'visible',condition:'',visibility:'public'};
+let seen=record.observerCardChange('restrictions',[],[priv,pub]);assert.equal(seen.hidden,false);assert.equal(JSON.stringify(seen).includes('PRIV-R'),false);assert.equal(seen.after.length,1);
+seen=record.observerCardChange('restrictions',[pub],[pub,priv]);assert.equal(seen.hidden,true);assert.equal(seen.after,null);
+seen=record.observerCardChange('secret_objective','a','b');assert.equal(seen.hidden,true);assert.equal(seen.before,null);
+seen=record.observerCardChange('description','a','b');assert.equal(seen.hidden,false);assert.equal(seen.after,'b');
+console.log('PASS Observer: private restrictions never sent; only public ones, or "modificado"');

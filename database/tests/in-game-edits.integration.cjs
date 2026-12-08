@@ -102,6 +102,9 @@ async function main() {
  await save(co,{description:'Nueva descripción',secretObjective:'SECRET-2',privateInformation:'PRIV-2',department:'Contabilidad',visualIdentity:'🙂'});
  card=await read(game,'Finanzas');
  assert.equal(card.description,'Nueva descripción');assert.equal(card.secretObjective,'SECRET-2');assert.equal(card.department,'Finanzas','the department stays');assert.equal(card.visualIdentity,'💰');
+ // A private and a public restriction added during the game (the private one must never reach the Observer).
+ await cards.saveCard(scope(game),master,{id:card.id,revision:card.revision,fields:fields(),structure:{...structure(),restrictions:[{name:'PRIV-R',description:'PRIV-RD',condition:'',visibility:'private'},{name:'Pública',description:'Visible',condition:'',visibility:'public'}]}});
+ card=await read(game,'Finanzas');assert.equal(card.restrictions.length,2);
  console.log('PASS live edit: Master and Co-Master change texts and objectives; department and identity stay; Observer and participants cannot');
 
  // Abilities: texts and limits yes; never add, remove, reorder, change type or scope, nor go below the uses already spent.
@@ -160,9 +163,10 @@ async function main() {
  assert(forMaster.length>=3);assert(JSON.stringify(forMaster).includes('SECRET-2'));
  assert.equal(forObserver.length,forMaster.length);
  const observerSource=JSON.stringify(await recordsRepo.readRecordsSource(game,observer));
- for(const secret of ['SECRET-1','SECRET-2','PRIV-1','PRIV-2'])assert.equal(observerSource.includes(secret),false,secret+' reached the Observer');
+ for(const secret of ['SECRET-1','SECRET-2','PRIV-1','PRIV-2','PRIV-R','PRIV-RD'])assert.equal(observerSource.includes(secret),false,secret+' reached the Observer');
  assert(JSON.stringify(forObserver).includes(recordsDomain.hiddenValue));
  assert(JSON.stringify(forObserver).includes('Nueva descripción'),'public fields keep their values for the Observer');
+ assert(JSON.stringify(forObserver).includes('Pública'),'public restrictions keep their values');assert(JSON.stringify(forMaster).includes('PRIV-R'));
  console.log('PASS Registros: Master sees the values; the Observer sees "modificado" and the private texts never reach them');
 
  // Messages of the action, in Spanish.

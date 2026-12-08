@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { gameKpiChanges, gameLifecycleChanges, gamePreparationChanges, gameRuleChanges, gameRuleExecutions, gameRules, gameSituations, gameStateSets, kpiDefinitions, profiles, roundChanges, rounds, cardAbilityUses, gameRoleCards, campaignMembers, gameRoleCardChanges, gameDetailChanges } from "@/db/schema";
 import { access } from "@/features/preparation/repositories/preparation.repository";
 import { PreparationError, UUID_PATTERN } from "@/features/preparation/domain/preparation";
-import { observerHiddenCardFields, type RecordsSource } from "../domain/record";
+import { observerCardChange, type RecordsSource } from "../domain/record";
 
 /** A consistent, read-only snapshot. Never invokes polling/lazy close repositories. */
 export async function readRecordsSource(gameId: string, actorId: string): Promise<RecordsSource> {
@@ -44,10 +44,7 @@ export async function readRecordsSource(gameId: string, actorId: string): Promis
         field: gameDetailChanges.field, before: gameDetailChanges.before, after: gameDetailChanges.after })
         .from(gameDetailChanges).where(and(eq(gameDetailChanges.gameId, gameId), eq(gameDetailChanges.campaignId, campaignId))),
     ]);
-    const cardChanges = cardRows.map(row => {
-      const hidden = role === "observer" && observerHiddenCardFields.includes(row.field);
-      return hidden ? { ...row, before: null, after: null, hidden } : { ...row, hidden };
-    });
+    const cardChanges = cardRows.map(row => role === "observer" ? { ...row, ...observerCardChange(row.field, row.before, row.after) } : { ...row, hidden: false });
     // #95: the campaign role of each person (Registros say who made a manual change: name and role).
     const actorRoles = await tx.select({ id: campaignMembers.profileId, role: campaignMembers.role }).from(campaignMembers).where(eq(campaignMembers.campaignId, campaignId));
     const actorIds = [...new Set([...changes, ...situations, ...ruleChanges, ...roundAudit, ...starts, ...lifecycle, ...abilityUses, ...abilityUses.map(u => ({ actorId: u.undoneBy })), ...cardChanges, ...detailChanges].map(row => row.actorId).filter((id): id is string => id !== null))];

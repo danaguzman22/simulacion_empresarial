@@ -63,6 +63,17 @@ export const cardFieldLabels: Record<string, string> = {
 };
 export const observerHiddenCardFields = ["secret_objective", "private_information"];
 export const hiddenValue = "Modificado (contenido reservado)";
+/** #155: what of a card change the Observer may receive. The secret objective and the private information: nothing (only
+ *  that they changed). Restrictions: only the public ones; if only private ones changed, nothing. Applied on the server. */
+export function observerCardChange(field: string, before: unknown, after: unknown): { before: unknown; after: unknown; hidden: boolean } {
+  if (observerHiddenCardFields.includes(field)) return { before: null, after: null, hidden: true };
+  if (field === "restrictions") {
+    const visible = (value: unknown) => Array.isArray(value) ? value.filter(item => object(item).visibility !== "private") : [];
+    const publicBefore = visible(before), publicAfter = visible(after);
+    return JSON.stringify(publicBefore) === JSON.stringify(publicAfter) ? { before: null, after: null, hidden: true } : { before: publicBefore, after: publicAfter, hidden: false };
+  }
+  return { before, after, hidden: false };
+}
 const recordTextMax = 600;
 /** A card value as one readable line: texts as they are, lists by name (abilities with their limit). */
 export function describeCardValue(value: unknown): string {
