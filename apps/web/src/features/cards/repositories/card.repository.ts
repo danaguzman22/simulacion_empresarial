@@ -15,14 +15,15 @@ async function context(tx: Transaction, scope: CardScope, actor: string, write: 
   if (scope.kind === "game") {
     const { game, role } = await access(tx, scope.id, actor, write);
     const states = await tx.select({ phase: gameStateSets.phase, frozenAt: gameStateSets.frozenAt }).from(gameStateSets).where(eq(gameStateSets.gameId, game.id));
-    return { campaignId: game.campaignId, role, editable: cardsEditable(game.status, states) };
+    // #155 (D-55): live = active or paused: the Master and the Co-Master correct the cards (limited, history kept).
+    return { campaignId: game.campaignId, role, editable: cardsEditable(game.status, states), live: game.status === "active" || game.status === "paused" };
   }
   if (write) await tx.select({ id: campaigns.id }).from(campaigns).where(eq(campaigns.id, scope.id)).for("update");
   const query = tx.select({ role: campaignMembers.role }).from(campaignMembers).where(and(eq(campaignMembers.campaignId, scope.id), eq(campaignMembers.profileId, actor)));
   const [member] = write ? await query.for("share") : await query;
   if (!member || !canReadPrivateCards(member.role)) throw new CardError("No tenés acceso a estas fichas.");
   await requireCampaignInstitution(tx, scope.id, actor, write);
-  return { campaignId: scope.id, role: member.role, editable: true };
+  return { campaignId: scope.id, role: member.role, editable: true, live: false };
 }
 function visibleRestrictions(column: typeof gameRoleCards.restrictions | typeof campaignRoleCards.restrictions, privateAccess: boolean) {
   return privateAccess ? column : sql<Restriction[]>`coalesce((select jsonb_agg(r) from jsonb_array_elements(${column}) r where r->>'visibility'='public'), '[]'::jsonb)`;
@@ -59,7 +60,7 @@ export async function readCards(scope: CardScope, actor: string) {
     const associated = await tx.select({ id: gameRoleCards.sourceCardId }).from(gameRoleCards).where(eq(gameRoleCards.gameId, scope.id));
     const catalogue = canEdit ? await tx.select({ id: campaignRoleCards.id, name: campaignRoleCards.name, department: campaignRoleCards.department, visualIdentity: campaignRoleCards.visualIdentity }).from(campaignRoleCards).where(eq(campaignRoleCards.campaignId, ctx.campaignId)).orderBy(asc(campaignRoleCards.name), asc(campaignRoleCards.id)) : [];
     const used = new Set(associated.map(c => c.id));
-    return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: catalogue.filter(c => !used.has(c.id)), canEdit, canReadPrivate: canReadPrivateCards(ctx.role), campaignId: ctx.campaignId };
+    return { cards: withArchetype(cards), modifierCatalogue, responsibilityCatalogue, available: catalogue.filter(c => !used.has(c.id)), canEdit, canEditLive: !canEdit && ctx.live && canEditCards(ctx.role), canReadPrivate: canReadPrivateCards(ctx.role), campaignId: ctx.campaignId };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }
 export async function saveCard(scope: CardScope, actor: string, input: { id?: string; revision?: number; fields: Record<string, unknown>; selectedResponsibilities?: unknown; modifiers?: Record<string, unknown>; structure?: unknown; archetype?: unknown }) {
@@ -75,7 +76,16 @@ export async function saveCard(scope: CardScope, actor: string, input: { id?: st
   if (input.id) { validId(input.id); if (!Number.isSafeInteger(input.revision) || input.revision! < 0) throw new CardError("Revisión inválida."); }
   return db.transaction(async tx => {
     const ctx = await context(tx, scope, actor, true);
-    if (!canEditCards(ctx.role, ctx.editable)) throw new CardError("Solo el Master o el Co-Master pueden configurar fichas durante la preparación.");
+    const live = !ctx.editable && ctx.live && canEditCards(ctx.role);
+    if (!canEditCards(ctx.role, ctx.editable) && !live) throw new CardError("Solo el Master o el Co-Master pueden configurar fichas, en preparación o con la partida en juego.");
+    if (live) {
+      // #155 (D-55): during the game the department, the visual identity and the archetype stay as they are.
+      if (!input.id) throw new CardError("Durante la partida no se agregan fichas.");
+      const [existing] = await tx.select({ department: gameRoleCards.department, visualIdentity: gameRoleCards.visualIdentity }).from(gameRoleCards).where(and(eq(gameRoleCards.id, input.id), eq(gameRoleCards.gameId, scope.id)));
+      if (!existing) throw new CardError("La ficha cambió o ya no está disponible. Recargá los datos.");
+      Object.assign(fields, { department: existing.department, visualIdentity: existing.visualIdentity });
+      delete (fields as Record<string, unknown>).archetype;
+    }
     if (structure) {
       const table = scope.kind === "game" ? gameRoleCards : campaignRoleCards;
       const [existing] = input.id ? await tx.select().from(table).where(and(eq(table.id,input.id),eq(table.campaignId,ctx.campaignId))) : [];

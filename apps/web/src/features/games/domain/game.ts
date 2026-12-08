@@ -51,3 +51,29 @@ export const resettableStatuses: readonly GameStatus[] = ["draft", "ready", "act
 export function canResetGame(status: GameStatus, hasResetSnapshots: boolean) {
   return hasResetSnapshots && resettableStatuses.includes(status);
 }
+
+// #155: a game that was ever played is never deleted (its history stays); it can be reset.
+export const gamePlayedDeleteMessage = "Una partida que ya se jugó no se puede eliminar: su historia queda. Podés reiniciarla con «Reiniciar esta partida».";
+export function canDeleteGame(status: GameStatus, startedAt: Date | string | null, wasReset: boolean) {
+  return (status === "draft" || status === "ready") && !startedAt && !wasReset;
+}
+
+// #155 (D-59): the name and description of a game can be edited in any state (history kept by the database).
+export const gameNameMax = 160, gameDescriptionMax = 2000;
+export function validateGameDetails(name: unknown, description: unknown): { name: string; description: string | null } | { error: string } {
+  if (typeof name !== "string" || (description !== null && description !== undefined && typeof description !== "string")) return { error: "Datos inválidos." };
+  const cleanName = name.trim(), cleanDescription = (description ?? "").trim();
+  if (!cleanName) return { error: "Ingresá un nombre para la partida." };
+  if (cleanName.length > gameNameMax) return { error: `El nombre puede tener hasta ${gameNameMax} caracteres.` };
+  if (cleanDescription.length > gameDescriptionMax) return { error: `La descripción puede tener hasta ${gameDescriptionMax} caracteres.` };
+  return { name: cleanName, description: cleanDescription || null };
+}
+
+// #155: the name suggested for the next game: the number in parentheses at the end goes up by one, or "(2)" is added.
+// "Partida prueba" → "Partida prueba (2)"; "Partida prueba (2)" → "Partida prueba (3)"; "X (reinicio)" → "X (2)".
+export function nextGameName(name: string) {
+  const base = name.trim().replace(/\s*\(reinicio\)$/i, "");
+  const numbered = /^(.*?)\s*\((\d{1,6})\)$/.exec(base);
+  const next = numbered ? `${numbered[1]} (${Number(numbered[2]) + 1})` : `${base} (2)`;
+  return next.slice(0, gameNameMax);
+}

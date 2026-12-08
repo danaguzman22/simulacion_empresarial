@@ -159,7 +159,7 @@ async function main() {
  const next=(await cards.readCards({kind:'game',id:successor},master)).cards.find(c=>c.name==='Engineering');assert.equal(next.secretRevealLimit,2);assert.equal(next.secretRevealSeconds,10);assert.notEqual(next.id,engineering.id);
  assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
  await assign({game:successor},next,'one@test.test');await startGame(successor);assert.equal((await students.readAssignedCard(successor,s1)).reveal.used,0);assert.equal((await secrets.revealSecret(s1,successor,randomUUID())).status,'revealed');
- await lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()});assert.equal((await sql`select * from card_secret_reveals where game_id=${successor}`).length,0);
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(successor),gameId:successor,operationId:randomUUID()}),/ya se jugó/);assert((await sql`select * from card_secret_reveals where game_id=${successor}`).length>0,'#155: a played game is never deleted, its reveals stay');
  await roundAction(b.game,'start');await new Promise(resolve=>setTimeout(resolve,1200));assert.equal((await secrets.revealSecret(s3,b.game,randomUUID())).status,'closed','expired lazy round cannot authorize new secret access');
  assert.deepEqual(await why(b.game,s3),[false,'Período vencido: esperá que el Master lo cierre.']);
  for(const role of ['anon','authenticated'])assert.equal((await sql`select has_table_privilege(${role},'public.card_secret_reveals','SELECT,INSERT,UPDATE,DELETE') as allowed`)[0].allowed,false);

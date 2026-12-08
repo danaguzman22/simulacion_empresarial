@@ -15,9 +15,11 @@ export async function GameLifecycle({ gameId, gameName = "", part }: { gameId: s
     // Same conditions as before #107: only the Master, only the last game, never a completed one.
     if (!data.canManageLifecycle || !data.isLast || data.status === "completed") return null;
     const canReset = canResetGame(data.status, data.hasResetSnapshots);
+    // #155: a game that was ever played is not deleted (it keeps its history); it can be reset.
+    if (!canReset && !data.canDelete) return null;
     return <DangerZone>
       {canReset && <GameResetForm gameId={gameId} gameName={gameName} />}
-      <GameDeleteForm gameId={gameId} gameName={gameName} />
+      {data.canDelete && <GameDeleteForm gameId={gameId} gameName={gameName} />}
     </DangerZone>;
   }
   if (part === "actions") {
@@ -27,7 +29,7 @@ export async function GameLifecycle({ gameId, gameName = "", part }: { gameId: s
       {data.status === "active" && <h2 className="text-2xl font-black text-emerald-300">Partida activa</h2>}
       {data.status === "evaluation" && <h2 className="text-2xl font-black text-amber-300">Pendiente de evaluación</h2>}
       {data.canFinish && <GameFinishForm gameId={gameId} />}
-      {data.canManageLifecycle && data.isLast && data.status === "completed" && <RestartCompletedGameForm gameId={gameId} />}
+      {data.canManageLifecycle && data.isLast && data.status === "completed" && <RestartCompletedGameForm gameId={gameId} suggestedName={data.suggestedNextName} />}
     </section>;
   }
   if (!data.snapshots.length) return null;

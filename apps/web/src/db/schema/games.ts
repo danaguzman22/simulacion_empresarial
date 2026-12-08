@@ -96,6 +96,8 @@ export const games = pgTable(
   (table) => [
     check("games_period_configuration_valid", sql`(${table.periodCount} is null and ${table.periodLabel} is null and ${table.periodDurationSeconds} is null) or (${table.periodCount} is not null and ${table.periodCount}>0 and ${table.periodLabel} is not null and length(trim(${table.periodLabel})) between 1 and 80 and ${table.periodDurationSeconds} is not null and ${table.periodDurationSeconds}>0)`),
     check("games_period_revision_valid", sql`${table.periodRevision}>=0`),
+    // #155 (D-59): the name of a game is never empty, in any state (it can be edited).
+    check("games_name_not_blank", sql`length(btrim(${table.name})) >= 1`),
     uniqueIndex("games_id_campaign_unique").on(table.id, table.campaignId),
     uniqueIndex("games_one_active_per_campaign_unique").on(table.campaignId)
       .where(sql`${table.status} in ('active', 'paused')`),

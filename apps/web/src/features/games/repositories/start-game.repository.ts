@@ -6,6 +6,7 @@ import { games, gameStateSets, gameStateValues, gamePreparationChanges, gameLife
 import { access, selectionContext, hash, type Transaction } from "@/features/preparation/repositories/preparation.repository";
 import { canWritePreparation, PreparationError } from "@/features/preparation/domain/preparation";
 import { canStartGame, validateStartValues } from "../domain/start-game";
+import { canDeleteGame, nextGameName } from "../domain/game";
 import { sectionRequirementMissing } from "../domain/section-requirement";
 
 import { createConfiguredRounds } from "@/features/rounds/repositories/round.repository";
@@ -140,6 +141,8 @@ export async function readGameLifecycle(gameId: string, actorId: string) {
     const states = await tx.select().from(gameStateSets).where(eq(gameStateSets.gameId, gameId));
     const prep = states.find(s => s.phase === "preparation");
     const rows = await tx.select().from(gameStateValues).where(eq(gameStateValues.gameId, gameId)).orderBy(asc(gameStateValues.kpiDefinitionId));
+    // #155: a game that was ever played is not offered for deletion (same rule as the server and the database).
+    const [wasReset] = await tx.select({ id: gameLifecycleChanges.id }).from(gameLifecycleChanges).where(and(eq(gameLifecycleChanges.gameId, gameId), eq(gameLifecycleChanges.operation, "reset"))).limit(1);
     const snapshots = (["initial", "current", "final"] as const).flatMap(phase => {
       const state = states.find(s => s.phase === phase);
       if (!state) return [];
@@ -154,6 +157,6 @@ export async function readGameLifecycle(gameId: string, actorId: string) {
     const preparationReady = hasSnapshots ? !!prep?.frozenAt : !!prep && !prep.frozenAt;
     const periodRows = await tx.select({ status: rounds.status }).from(rounds).where(eq(rounds.gameId, gameId));
     const isMaster = role === "master";
-    return { canFinish: ["master", "co_master"].includes(role) && game.status === "evaluation" && periodRows.length > 0 && periodRows.every(r => r.status === "completed") && states.some(s => s.phase === "current" && !s.frozenAt) && !states.some(s => s.phase === "final"), canManageLifecycle: isMaster, hasResetSnapshots: hasSnapshots, status: game.status, periodRevision: game.periodRevision, isLast: last?.sequence === game.sequence, canStart: !!game.periodCount && !!game.periodDurationSeconds && canStartGame(role, game.status) && preparationReady && states.every((state) => ["preparation", "initial", "current"].includes(state.phase)), revision: prep?.revision ?? 0, catalogToken: context.catalogToken, snapshots };
+    return { canDelete: canDeleteGame(game.status, game.startedAt, !!wasReset), suggestedNextName: nextGameName(game.name), canFinish: ["master", "co_master"].includes(role) && game.status === "evaluation" && periodRows.length > 0 && periodRows.every(r => r.status === "completed") && states.some(s => s.phase === "current" && !s.frozenAt) && !states.some(s => s.phase === "final"), canManageLifecycle: isMaster, hasResetSnapshots: hasSnapshots, status: game.status, periodRevision: game.periodRevision, isLast: last?.sequence === game.sequence, canStart: !!game.periodCount && !!game.periodDurationSeconds && canStartGame(role, game.status) && preparationReady && states.every((state) => ["preparation", "initial", "current"].includes(state.phase)), revision: prep?.revision ?? 0, catalogToken: context.catalogToken, snapshots };
   }, { isolationLevel: "repeatable read", accessMode: "read only" });
 }

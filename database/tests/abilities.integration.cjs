@@ -182,8 +182,9 @@ async function main() {
  assert.equal(Number((await sql`select count(*) from card_ability_uses where game_id=${a.game} and discarded_at is not null`)[0].count),used);
  const afterReset=recordsDomain.composeRecords(await recordsRepo.readRecordsSource(a.game,master)).events.filter(e=>e.kind==='ability');
  assert(afterReset.length>0&&afterReset.every(e=>e.discardedByResetId!==null),'discarded uses stay in Registros, marked');
- await lifecycle.deleteGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()});
- assert.equal((await sql`select count(*) from card_ability_uses where game_id=${a.game}`)[0].count,'0');
- console.log('PASS Reset discards the uses (kept in Registros); Delete removes them with the game');
+ // #155: a game that was played is never deleted: its uses stay, the server and the database refuse it.
+ await assert.rejects(lifecycle.deleteGame(master,{confirmName:await nameOf(a.game),gameId:a.game,operationId:randomUUID()}),/ya se jugó/);
+ assert.notEqual((await sql`select count(*) from card_ability_uses where game_id=${a.game}`)[0].count,'0');
+ console.log('PASS Reset discards the uses (kept in Registros); a played game is never deleted, its uses stay');
 }
 main().then(()=>sql.end()).catch(async e=>{console.error(e);process.exitCode=1;await sql.end();});

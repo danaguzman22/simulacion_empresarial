@@ -11,6 +11,7 @@ const categories: Record<RecordKind, { label: string; color: string }> = {
   round: { label: "Período", color: "border-emerald-400/50 bg-emerald-400/10 text-emerald-200" },
   game: { label: "Partida", color: "border-[#9FB0C2]/50 bg-[#9FB0C2]/10 text-[#E6EDF3]" },
   ability: { label: "Habilidad", color: "border-fuchsia-400/50 bg-fuchsia-400/10 text-fuchsia-200" },
+  card_edit: { label: "Edición de ficha", color: "border-sky-300/50 bg-sky-300/10 text-sky-100" },
 };
 const time = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" });
 const select = "mt-2 w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] px-3 py-2 text-sm text-[#E6EDF3] focus-visible:outline-2 focus-visible:outline-[#7DD3FC]";

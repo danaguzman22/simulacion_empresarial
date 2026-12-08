@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { dark } from "./dark-theme";
 
 // #174: "Crear…" / "Agregar…" in the Master screens: a button that opens a floating panel over the list, without
 // pushing anything. PC: under the button, aligned to its right edge. Phone: across the whole width, below the top bar.
 // Closes with "Cerrar", clicking outside or Escape. open/onOpenChange let another control open it (e.g. a "⋯" menu).
 // compact: a small button that never takes the whole width (e.g. next to a title on the phone).
-export function FloatingPanel({ label, title, children, open: controlled, onOpenChange, trigger = true, variant = "primary", width = "sm:w-[26rem]", compact = false }:
-  { label: string; title?: string; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: boolean; variant?: "primary" | "secondary"; width?: string; compact?: boolean }) {
+export function FloatingPanel({ label, title, children, open: controlled, onOpenChange, trigger = true, variant = "primary", width = "sm:w-[26rem]", compact = false, icon = "plus" }:
+  { label: string; title?: string; children: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; trigger?: boolean; variant?: "primary" | "secondary"; width?: string; compact?: boolean; icon?: "plus" | "edit" }) {
   const [own, setOwn] = useState(false);
   const open = controlled ?? own;
   const setOpen = (value: boolean) => { if (controlled === undefined) setOwn(value); onOpenChange?.(value); };
@@ -26,7 +26,7 @@ export function FloatingPanel({ label, title, children, open: controlled, onOpen
   return <div ref={root} className={`relative ${compact ? "shrink-0" : "w-full sm:w-auto"}`}>
     {trigger && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
       className={`flex items-center justify-center gap-2 rounded-xl font-bold ${compact ? "min-h-9 px-3 text-xs sm:min-h-10 sm:text-sm" : "min-h-11 w-full px-4 text-sm sm:w-auto"} ${variant === "primary" ? dark.primary : dark.secondary} ${dark.focus}`}>
-      <Plus aria-hidden className="h-4 w-4" />{label}
+      {icon === "edit" ? <Pencil aria-hidden className="h-4 w-4" /> : <Plus aria-hidden className="h-4 w-4" />}{label}
     </button>}
     {open && <>
       <div aria-hidden className="fixed inset-0 z-40 bg-black/50 sm:hidden" />

@@ -24,7 +24,7 @@ export function CardSheet({ scope, data, card, editHref }: Awaited<ReturnType<ty
   ];
   return <div className="grid gap-6 md:grid-cols-[22rem_1fr]">
     <RoleCardView card={card} secret={card.secretObjective ? <SecretCover text={card.secretObjective} /> : null}
-      actions={data.canEdit ? <Link href={editHref} className="rounded-lg border border-[#38BDF8] px-3 py-1.5 text-xs font-bold text-[#7DD3FC] hover:bg-[#38BDF8]/10">Editar ficha</Link> : undefined} />
+      actions={data.canEdit || data.canEditLive ? <Link href={editHref} className="rounded-lg border border-[#38BDF8] px-3 py-1.5 text-xs font-bold text-[#7DD3FC] hover:bg-[#38BDF8]/10">Editar ficha</Link> : undefined} />
     <div className="space-y-5">
       <section><h2 className="text-lg font-bold">Responsabilidades</h2>
         {selectedResponsibilities(card).length ? <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">{selectedResponsibilities(card).map(label => <li key={label} className="whitespace-pre-wrap break-words">{label}</li>)}</ul> : <p className="mt-2 text-sm text-[#9FB0C2]">Sin responsabilidades.</p>}
@@ -32,7 +32,7 @@ export function CardSheet({ scope, data, card, editHref }: Awaited<ReturnType<ty
       {details.map(([label, value]) => value ? <section key={label}><h2 className="text-lg font-bold">{label}</h2><p className="mt-2 whitespace-pre-wrap break-words text-sm text-[#C2CDD8]">{value}</p></section> : null)}
       {scope.kind === "game" && <section className="rounded-xl border border-[#2F3D4C] p-4"><h2 className="text-lg font-bold">Revelaciones del objetivo secreto</h2>
         <p className="mt-1 text-sm text-[#9FB0C2]">{card.secretRevealLimit == null ? "Sin configurar para esta partida." : `${card.secretRevealLimit} usos compartidos por departamento, de ${card.secretRevealSeconds} segundos.`}</p>
-        {data.canEdit && <RevealConfigurationForm key={`${card.id}:${card.revision}:reveals`} gameId={scope.id} card={card} />}
+        {(data.canEdit || data.canEditLive) && <RevealConfigurationForm live={data.canEditLive} key={`${card.id}:${card.revision}:reveals`} gameId={scope.id} card={card} />}
       </section>}
     </div>
   </div>;

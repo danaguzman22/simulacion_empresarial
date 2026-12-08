@@ -7,8 +7,11 @@ import { abilityTypes, builtInModifiers, type CardStructure, type ModifierDefini
 const input = "mt-1 block w-full rounded-xl border border-[#2F3D4C] bg-[#121A24] p-2 text-sm";
 export type StructureSection = "modificadores" | "habilidades" | "debilidades" | "restricciones";
 // #78: one section visible at a time; all of them stay mounted so nothing typed is lost when changing section.
-type Props = { scope: CardScope; value: CardStructure; onChange: (value: CardStructure) => void; catalogue: ModifierDefinition[]; section: string };
-export function CardStructureEditor({ scope, value, onChange, catalogue, section }: Props) {
+// #155 (D-55): live = the game is active or paused: abilities keep their number, order, type and scope (the database
+// refuses it too); their texts and limit change (not below the uses spent, or unlimited). original = the abilities as
+// saved, to keep each scope when a limit is cleared and typed again, and to lock the limit of an unlimited ability.
+type Props = { scope: CardScope; value: CardStructure; onChange: (value: CardStructure) => void; catalogue: ModifierDefinition[]; section: string; live?: boolean; original?: CardStructure["abilities"] };
+export function CardStructureEditor({ scope, value, onChange, catalogue, section, live = false, original = [] }: Props) {
   const [added, setAdded] = useState<ModifierDefinition[]>([]);
   const [customName,setCustomName] = useState("");
   const [abbreviation,setAbbreviation] = useState("");
@@ -41,14 +44,15 @@ export function CardStructureEditor({ scope, value, onChange, catalogue, section
       </div>
     </section>
     <section hidden={section !== "habilidades"} data-section="habilidades" className="rounded-xl border border-[#2F3D4C] p-4"><h3 className="text-lg font-bold">Habilidades del personaje ({value.abilities.length})</h3>
+      {live&&<p className="mt-2 rounded-xl border border-[#7A4A16] bg-[#3A2A17]/50 p-3 text-sm text-[#FDBA74]">Partida en juego: podés corregir los textos y el límite de usos (no menos que los ya usados, o sin límite). No se pueden agregar ni quitar habilidades, ni cambiar su tipo o alcance.</p>}
       {value.abilities.map((a,index)=><fieldset key={index} className="mt-4 space-y-2 rounded-xl bg-[#121A24]/50 p-3"><legend>Habilidad {index+1}</legend>
         {([['name','Nombre'],['description','Descripción'],['condition','Condición de activación']] as const).map(([key,label])=><label key={key} className="block text-sm">{label}<textarea value={a[key]} maxLength={key==='name'?160:5000} required={key!=='condition'} rows={key==='name'?1:3} className={input} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,[key]:e.target.value}:v)})}/></label>)}
-        <label className="block text-sm">Tipo<select value={a.type} className={input} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,type:e.target.value as typeof a.type}:v)})}>{Object.entries(abilityTypes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-        <label className="block text-sm">Límite de uso (vacío = sin límite)<input type="number" min="1" max="2147483647" step="1" value={a.useLimit??''} className={input} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,useLimit:e.target.value===''?null:Number(e.target.value),useScope:e.target.value===''?null:v.useScope??'game'}:v)})}/></label>
-        {a.useLimit!==null&&<label className="block text-sm">Alcance<select value={a.useScope??'game'} className={input} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,useScope:e.target.value as 'game'|'round'}:v)})}><option value="game">Por partida</option><option value="round">Por ronda</option></select></label>}
-        <button type="button" className="text-sm text-red-300" onClick={()=>onChange({...value,abilities:value.abilities.filter((_,i)=>i!==index)})}>Quitar habilidad</button>
+        <label className="block text-sm">Tipo<select value={a.type} disabled={live} className={`${input} disabled:opacity-60`} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,type:e.target.value as typeof a.type}:v)})}>{Object.entries(abilityTypes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+        <label className="block text-sm">Límite de uso (vacío = sin límite)<input type="number" min="1" max="2147483647" step="1" value={a.useLimit??''} disabled={live&&original[index]?.useLimit==null} className={`${input} disabled:opacity-60`} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,useLimit:e.target.value===''?null:Number(e.target.value),useScope:e.target.value===''?null:(live?original[index]?.useScope??'game':v.useScope??'game')}:v)})}/></label>
+        {a.useLimit!==null&&<label className="block text-sm">Alcance<select value={a.useScope??'game'} disabled={live} className={`${input} disabled:opacity-60`} onChange={e=>onChange({...value,abilities:value.abilities.map((v,i)=>i===index?{...v,useScope:e.target.value as 'game'|'round'}:v)})}><option value="game">Por partida</option><option value="round">Por ronda</option></select></label>}
+        {!live&&<button type="button" className="text-sm text-red-300" onClick={()=>onChange({...value,abilities:value.abilities.filter((_,i)=>i!==index)})}>Quitar habilidad</button>}
       </fieldset>)}
-      <button type="button" disabled={value.abilities.length>=50} className="mt-3 text-[#7DD3FC]" onClick={()=>onChange({...value,abilities:[...value.abilities,{name:'',type:'active',description:'',condition:'',useLimit:null,useScope:null}]})}>+ Agregar habilidad</button>
+      {!live&&<button type="button" disabled={value.abilities.length>=50} className="mt-3 text-[#7DD3FC]" onClick={()=>onChange({...value,abilities:[...value.abilities,{name:'',type:'active',description:'',condition:'',useLimit:null,useScope:null}]})}>+ Agregar habilidad</button>}
     </section>
     <section hidden={section !== "debilidades"} data-section="debilidades" className="rounded-xl border border-[#2F3D4C] p-4"><h3 className="text-lg font-bold">Debilidades ({value.weaknesses.length})</h3>
       {value.weaknesses.map((w,index)=><fieldset key={index} className="mt-4 space-y-2 rounded-xl bg-[#121A24]/50 p-3"><legend>Debilidad {index+1}</legend>

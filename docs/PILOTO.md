@@ -1,6 +1,6 @@
 # Piloto con invitados (#116)
 
-Muestra con un grupo chico de invitados, en la nube, la semana del 9 al 15/12/2026. Excepción a D-13 registrada en `docs/DECISIONES.md` (D-51).
+Muestra con un grupo chico de invitados, en la nube. **Todavía no tiene fecha** (actualizado el 08/12/2026; la semana del 9 al 15/12 quedó sin efecto). Antes de hacerlo hay que aplicar la migración 0041 en la nube (ver "Pendiente"). Excepción a D-13 registrada en `docs/DECISIONES.md` (D-51).
 
 Reglas de la semana:
 
@@ -32,7 +32,14 @@ Pendiente, en este orden:
 1. **Cuentas de los invitados** con el script `pilot:accounts` (paso 8, sección 3).
 2. **Armado de la partida** (paso 9, sección 4).
 3. **Ensayo general** (paso 10) y backup después del ensayo (paso 11).
-4. **Migración 0041 en la nube antes del 9/12**, si está lista: backup, preflight y el OK de Dana en ese momento, igual que los pasos 2 a 4. Si no llega, queda para después del piloto: no se apura la base.
+4. **Migración 0041 en la nube, antes del piloto y cuando Dana lo indique** (#155: corregir la ficha en juego, historial de cambios, nombre de la partida, no eliminar partidas jugadas ni reiniciar en evaluación). Cada paso, con el OK de Dana en ese momento:
+   1. backup nuevo de la nube;
+   2. preflight `database/preflight/0041.sql` en la nube: su resultado y la huella de las dos funciones que reemplaza (`guard_role_card` y `guard_game_lifecycle_change`);
+   3. `db:migrate`;
+   4. verificación: de 41 a 42 migraciones, hashes iguales a los archivos y los objetos nuevos creados;
+   5. recién después, el código del D pasa `develop` → `release/piloto` → `main`. Hasta entonces no entra a `release/piloto` ni a `main`.
+
+   El código que hoy está en `main` (`2047392`) sigue funcionando con la 0041 aplicada, así que el orden base primero y código después no rompe la app publicada. Verificado el 08/12/2026 corriendo las 22 suites de integración de `main` sobre una base con la 0041: la única diferencia es la regla nueva, eliminar una partida ya jugada; la base la rechaza (`GAME_DELETE_AFTER_START`), no se borra nada y `main` muestra "No se pudo eliminar la partida porque existen datos protegidos o cambió su estado". Ningún código de `main` cambia el nombre o la descripción de una partida ni edita fichas con la partida en juego, que es lo que la 0041 pasa a controlar.
 
 Cada cambio que tenga que llegar al piloto va por PR a `develop`. Cuando Dana lo aprueba, pasa a `release/piloto` y a `main` con otro PR, y Vercel lo despliega solo. Ningún push ni merge sin el OK de Dana.
 

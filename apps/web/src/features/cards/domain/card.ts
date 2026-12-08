@@ -50,3 +50,18 @@ export function validateModifiers(value: Record<string, unknown>) {
     return [key, number];
   })) as Record<ModifierKey, number | null>;
 }
+
+// #155 (D-55): what the database answers when an edit during the game goes beyond what is allowed (0041), in words.
+export const liveCardErrors: Record<string, string> = {
+  ROLE_CARD_LIVE_FIELD_FROZEN: "Durante la partida no se pueden cambiar el departamento, la identidad visual ni el arquetipo.",
+  ROLE_CARD_LIVE_ABILITY_STRUCTURE: "Durante la partida no se pueden agregar, quitar ni reordenar habilidades, ni cambiar su tipo o alcance.",
+  ROLE_CARD_LIVE_ABILITY_LIMIT_BELOW_USED: "El límite de usos no puede ser menor que los usos que el equipo ya gastó. Podés dejarlo sin límite.",
+  ROLE_CARD_LIVE_REVEAL_LIMIT_BELOW_USED: "El máximo de revelaciones no puede ser menor que las que el equipo ya usó.",
+  ROLE_CARD_LIVE_ACTOR: "Solo el Master o el Co-Master pueden corregir fichas durante la partida.",
+  ROLE_CARD_FROZEN: "La ficha ya no se puede cambiar: la partida está en evaluación o terminó.",
+};
+export function liveCardErrorMessage(error: unknown): string | null {
+  const text = [error instanceof Error ? error.message : "", (error as { cause?: { message?: string } })?.cause?.message ?? ""].join(" ");
+  const code = Object.keys(liveCardErrors).find(key => text.includes(key));
+  return code ? liveCardErrors[code] : null;
+}
